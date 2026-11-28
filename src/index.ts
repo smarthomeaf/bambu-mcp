@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { ConfigError, loadConfig } from "./config/load.js";
 import type { AppContext } from "./context.js";
+import { HaClient } from "./ha/client.js";
 import { Logger } from "./log.js";
+import { PrinterService } from "./printers/service.js";
 import { PrinterRegistry } from "./registry/registry.js";
 import { Redactor, safeErrorMessage } from "./safety/redact.js";
 import { startHttp } from "./transport/http.js";
@@ -35,16 +37,34 @@ async function main(): Promise<void> {
     }
     await mkdir(config.workspace.dir, { recursive: true });
 
+    const registry = new PrinterRegistry(config.printers);
+    const ha = config.homeAssistant
+      ? new HaClient({ ...config.homeAssistant, printers: config.printers, log, redactor })
+      : undefined;
     const ctx: AppContext = {
       config,
-      registry: new PrinterRegistry(config.printers),
+      registry,
       redactor,
       log,
       version: readVersion(),
+      ha,
+      printers: new PrinterService(registry, ha, redactor, config.slicer.enabled),
     };
+    if (!ha)
+      log.warn(
+        "homeAssistant is not configured; status tools will say so until Phase 2 adds direct status",
+      );
+    // Warm up discovery in the background; tools retry on demand if this fails.
+    ha?.ready().catch((err: unknown) =>
+      log.warn("Home Assistant not ready yet", { error: safeErrorMessage(err, redactor) }),
+    );
     log.info("config loaded", { path: loaded.path, printers: config.printers.map((p) => p.id) });
 
-    const stop = transport === "stdio" ? await startStdio(ctx) : await startHttp(ctx);
+    const stopTransport = transport === "stdio" ? await startStdio(ctx) : await startHttp(ctx);
+    const stop = async () => {
+      ha?.close();
+      await stopTransport();
+    };
 
     let stopping = false;
     const shutdown = (signal: string) => {

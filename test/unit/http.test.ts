@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseConfig } from "../../src/config/load.js";
 import type { AppContext } from "../../src/context.js";
 import { Logger } from "../../src/log.js";
+import { PrinterService } from "../../src/printers/service.js";
 import { PrinterRegistry } from "../../src/registry/registry.js";
 import { buildHttpApp } from "../../src/transport/http.js";
 import { FIXTURE_ENV, FIXTURE_YAML } from "../fixtures/config.js";
@@ -20,9 +21,12 @@ beforeAll(async () => {
     FIXTURE_YAML.replace("http:\n", "http:\n  allowedOrigins: [http://ok.example]\n"),
     FIXTURE_ENV,
   );
+  const registry = new PrinterRegistry(config.printers);
   const ctx: AppContext = {
     config,
-    registry: new PrinterRegistry(config.printers),
+    registry,
+    ha: undefined,
+    printers: new PrinterService(registry, undefined, redactor),
     redactor,
     log: new Logger(redactor, "debug", (l) => logLines.push(l)),
     version: "test",
@@ -82,11 +86,14 @@ describe("HTTP transport", () => {
       }),
     );
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(["printers"]);
+    expect(tools.map((t) => t.name).sort()).toEqual(["ams", "camera", "printers", "status"]);
 
+    // No HA configured in this test: tools degrade with a clear reason and fix.
     const result = await client.callTool({ name: "printers", arguments: { action: "list" } });
     const text = JSON.stringify(result);
     expect(text).toContain("x1c-main");
+    expect(text).toContain("Home Assistant is not configured");
+    expect(text).toContain("Fix:");
     for (const secret of Object.values(FIXTURE_ENV)) expect(text).not.toContain(secret);
     await client.close();
   });

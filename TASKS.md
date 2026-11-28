@@ -12,22 +12,22 @@ Work top to bottom. Each phase should end with something usable. Ask the owner b
 - [x] Dockerfile (non-root, `/data` volume, ffmpeg included) — built in CI; no Docker on the Mac
 
 ## Phase 1: Read-only, via Home Assistant
-- [ ] HA client (REST + WebSocket)
-- [ ] Discover ha-bambulab devices/entities; match to configured printers by serial
-- [ ] **VERIFY** and document the entity map in `docs/SPEC.md` §8 (use the owner's live HA)
-- [ ] Status normalizer -> common `PrinterStatus` type
-- [ ] Tools: `printers` (list, capabilities), `status` (brief/full), `camera` (HA source), `ams inventory`
-- [ ] Resources: `bambu://printers`, `bambu://printer/{id}/status|ams|hms`
-- [ ] HMS code lookup table
-- [ ] `bambu_guide` prompt
-- [ ] Live read-only test against both X1Cs
+- [x] HA client (REST + WebSocket): registries + filtered `subscribe_entities`, reconnect, camera_proxy
+- [x] Discover ha-bambulab devices/entities; match to configured printers by serial
+- [x] **VERIFY** and document the entity map in `docs/SPEC.md` §8 (use the owner's live HA).
+- [x] Status normalizer -> common `PrinterStatus` type
+- [x] Tools: `printers` (list, capabilities), `status` (brief/full), `camera` (HA source), `ams inventory`
+- [x] Resources: `bambu://printers`, `bambu://printer/{id}/status|ams|hms`
+- [x] HMS codes: decode, severity, wiki link; descriptions come from ha-bambulab (no local copy of Bambu's table, see PROTOCOL.md)
+- [x] `bambu_guide` prompt
+- [x] Live read-only test against both X1Cs (`test/live/ha.test.ts`, 9/9 on 2026-11-27)
 
 **Milestone:** "How are my prints doing?" works across both printers with zero direct printer connections.
 
 ## Phase 2: Capability probe + direct LAN (read)
 - [ ] Clean-room MQTT client: connect, subscribe, pushall, merged state, settle retry, short-lived connection policy, per-printer serialization
 - [ ] Capability probe (`lanReachable`, `lanAuth`, `ftps`, `camera`)
-- [ ] **VERIFY** a reliable `lanControl` (Developer Mode) detection method; document it
+- [x] **VERIFY** a reliable `lanControl` (Developer Mode) detection method; document it — ha-bambulab's `developer_lan_mode` sensor (SPEC §4); direct probe still needed without HA
 - [ ] Direct status fallback when HA is down
 - [ ] Direct RTSPS camera fallback (ffmpeg), URL never logged
 - [ ] `files list` via FTPS

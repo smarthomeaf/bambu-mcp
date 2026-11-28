@@ -22,7 +22,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:live": "BAMBU_LIVE=1 vitest run --dir test/live"
+    "test:live": "BAMBU_LIVE=1 vitest run"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

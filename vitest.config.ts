@@ -9,5 +9,7 @@ export default defineConfig({
     include: live ? ["test/live/**/*.test.ts"] : ["test/unit/**/*.test.ts"],
     environment: "node",
     passWithNoTests: live,
+    // Real HA camera frames can take several seconds (HA grabs one from the printer's stream).
+    testTimeout: live ? 30000 : 5000,
   },
 });

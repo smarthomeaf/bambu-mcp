@@ -7,10 +7,10 @@ Do not copy code from GPL/AGPL projects. Use these notes and the OpenBambuAPI do
 ## Prerequisites on the printer
 
 - **Developer Mode** is needed for third-party clients to send commands over LAN on current firmware. It appears after enabling **LAN Only Mode** (Settings > Network on the X1C touchscreen).
-- Minimum firmware for Developer Mode on X1 series: `01.08.03.00`.
+- Minimum firmware for Developer Mode on X1 series: `01.08.03.00`. The owner's X1Cs run `01.12.00.00` with MQTT encryption on and Developer LAN mode off (per ha-bambulab, 2026-11-27). Printer 1 connects through Bambu cloud MQTT, printer 2 locally.
 - LAN Only Mode disconnects the printer from Bambu cloud. The Bambu Handy app stops working. Bambu Studio and OrcaSlicer still work over LAN.
 - The **Access Code** on the same screen is the LAN password. Refreshing it kills existing connections (including HA's).
-- Serial number: Settings > Device on the touchscreen, or in Bambu Studio device management. X1 serials start `01X` (**VERIFY** on these units).
+- Serial number: Settings > Device on the touchscreen, or in Bambu Studio device management. The owner's X1Cs have 15-character serials starting `00M` (verified via HA 2026-11-27; the `01X` guess was wrong). ha-bambulab also puts the serial in device names (`X1C_<serial>`) and in the `printer_name` sensor, so treat HA names as secret-bearing too.
 
 ## MQTT
 
@@ -34,7 +34,7 @@ Do not copy code from GPL/AGPL projects. Use these notes and the OpenBambuAPI do
   - Nozzle `M104 S<t>`, bed `M140 S<t>`, fans `M106 P1|P2|P3 S<0-255>` (P1 part, P2 aux, P3 chamber; scale 0-100% to 0-255)
 - Clear errors: `clean_print_error` command (**VERIFY** payload).
 - Skip objects: `skip_objects` command with object id list (**VERIFY** payload).
-- AMS drying: `print.ams_control`-style command; only on heated AMS units (AMS 2 Pro / AMS HT). Standard AMS on X1C likely unsupported. **VERIFY** which AMS the owner has.
+- AMS drying: `print.ams_control`-style command; only on heated AMS units (AMS 2 Pro / AMS HT). The owner has one AMS 2 Pro (printer 1) and two standard AMS (printer 2). ha-bambulab exposes `bambu_lab.start_filament_drying` (45–65 °C on AMS 2 Pro, 1–24 h).
 - RFID reread: `ams_get_rfid` for a given ams/slot. Can move filament; idle only.
 
 ### Starting a 3MF print: `project_file`
@@ -104,7 +104,9 @@ Notes:
 
 ## HMS errors
 
-- HMS codes arrive in reports as attr/code pairs. Bambu publishes a code table on its wiki. Ship a local lookup table in `src/bambu/hms.ts` and fall back to the raw code plus a wiki URL.
+- HMS codes arrive in reports as attr/code pairs. Display form is `AAAA_AAAA_CCCC_CCCC` (hex of attr, then code). Severity = high 16 bits of `code`: 1 fatal, 2 serious, 3 common, 4 info. Matches ha-bambulab's label on a live error (`0C00_0100_0001_0004` = fatal, 2026-11-27). Note "fatal" here is Bambu's class, not necessarily dangerous: that one was a dirty Lidar lens.
+- Wiki link: `https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/<code>` (X1 verified against ha-bambulab's link; other families **VERIFY**).
+- Descriptions: ha-bambulab already ships Bambu's published text in the HMS sensor attributes, so `src/bambu/hms.ts` prefers that and only builds the code, severity and wiki link itself. We don't keep our own copy of Bambu's table (it changes with firmware, and copying it wholesale isn't clean-room). The direct-MQTT path (Phase 2) gets the code and link but no description.
 
 ## Bambu Studio CLI (optional slicing)
 

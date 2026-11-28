@@ -1,5 +1,7 @@
 import type { Config } from "./config/schema.js";
+import type { HaClient } from "./ha/client.js";
 import type { Logger } from "./log.js";
+import type { PrinterService } from "./printers/service.js";
 import type { PrinterRegistry } from "./registry/registry.js";
 import type { Redactor } from "./safety/redact.js";
 
@@ -10,4 +12,6 @@ export type AppContext = {
   redactor: Redactor;
   log: Logger;
   version: string;
+  ha: HaClient | undefined;
+  printers: PrinterService;
 };

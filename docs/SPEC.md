@@ -46,11 +46,13 @@ MCP client (Claude Code / Desktop / other)
 | Need | First choice | Fallback |
 |---|---|---|
 | Status, temps, progress, AMS trays, HMS | HA entities | Direct MQTT `push_all` (on-demand, then disconnect) |
-| Pause / resume / stop, chamber light, speed | HA (if ha-bambulab exposes control and it works in current mode) | Direct MQTT (needs Developer Mode) |
-| Upload file, start 3MF print, skip objects, AMS dry, temps, fans | Direct MQTT/FTPS (needs Developer Mode) | Not available; say why |
-| Camera snapshot | HA camera entity | Direct RTSPS (needs LAN access) |
+| Pause / resume / stop, speed | Direct MQTT (needs Developer Mode). ha-bambulab creates **no** pause/resume/stop/speed entities on these printers in their current mode | Not available; say why |
+| Chamber light | HA `light.*` entity (exists; **VERIFY** it works without Developer Mode, Phase 3 light test) | Direct MQTT |
+| Skip objects, AMS dry, RFID reread, gcode (temps, fans) | HA services `bambu_lab.skip_objects`, `start_filament_drying`/`stop_filament_drying`, `read_rfid`, `send_command` exist (**VERIFY** they work without Developer Mode) | Direct MQTT (needs Developer Mode) |
+| Upload file, start 3MF print | Direct FTPS + MQTT (needs Developer Mode). HA has `bambu_lab.print_project_file`, but only for a file already on the SD card | Not available; say why |
+| Camera snapshot | HA camera entity via `/api/camera_proxy` | Direct RTSPS (needs LAN access) |
 
-**VERIFY:** which controls ha-bambulab exposes and whether they function without Developer Mode. Check against the owner's HA instance in Phase 1 and update this table.
+Checked against the owner's HA on 2026-11-27 (ha-bambulab, X1C firmware 01.12.00.00, both printers with MQTT encryption on and Developer LAN mode off). Physical tests of the HA controls wait for Phase 3 and the owner's OK.
 
 ### 3.2 Direct connection policy
 
@@ -78,7 +80,8 @@ type Capabilities = {
 };
 ```
 
-- `lanControl` detection: **VERIFY in Phase 1.** Candidate methods: (a) a ha-bambulab sensor that reports developer/LAN mode, if one exists; (b) send a harmless state-preserving command (e.g. set chamber light to its current value) and check the report reflects acceptance; (c) config override.
+- `lanControl` detection: ha-bambulab has a **`developer_lan_mode`** binary sensor (diagnostic) that reports Developer Mode directly, so we read that first. Without HA: (b) probe with a state-preserving command in Phase 2; (c) config override. Related HA diagnostics: `mqtt_mode` (`bambu_cloud` | `local`), `mqtt_encryption`, `hybrid_mode_blocks_control`.
+- Phase 1 reports each capability as `{ ok: true | false | null, detail, fix }`; `null` means not probed yet (the direct LAN probes arrive in Phase 2).
 - Config override per printer: `control: auto | direct | ha | readonly`.
 - Tools check capabilities before acting. A blocked action returns a structured error: what's missing and how to enable it (e.g. "Enable LAN Only + Developer Mode on the printer: Settings > Network").
 
@@ -232,11 +235,54 @@ General:
 
 ## 8. Home Assistant adapter
 
-- Auth: long-lived token. REST for state reads and service calls; WebSocket for registry queries.
-- Discovery: list devices and entities from the device/entity registries, filter `platform == "bambu_lab"`, match devices to printers by serial (in device identifiers) or explicit `haDeviceId`.
-- Build an entity map per printer once at startup (refresh on demand): progress, stage, temps, targets, fans, speed, light, AMS tray entities, HMS/error entities, camera, control buttons.
-- **VERIFY** exact entity naming and attributes against the owner's instance. Don't hard-code entity ids; map by translation key / unique id suffix where possible.
-- Optional later: subscribe to state changes over WebSocket to support "notify me when the print finishes" style resources.
+- Auth: long-lived token. WebSocket for registries and states, REST for camera frames (and service calls later).
+- Discovery: `config/device_registry/list` + `config/entity_registry/list` over WebSocket. Keep devices with a `bambu_lab` identifier. A printer device has identifier `["bambu_lab", <serial>]` and no `via_device_id`; AMS and external-spool devices point at it through `via_device_id`. Match by serial or explicit `haDeviceId`. Refreshed every 10 minutes and whenever a configured printer is missing.
+- States: one `subscribe_entities` subscription filtered to the mapped entity ids. Reads are served from memory, so we never pull every state of a large install (the owner's has ~3,000 devices). Reconnects with backoff and re-subscribes.
+- Camera: `GET /api/camera_proxy/<camera entity>` with the bearer token.
+
+### 8.1 Entity map (verified 2026-11-27)
+
+**Map by registry `unique_id`, never by entity id.** Entity ids are renamable and already differ between the owner's two printers (`..._enclosure_door` vs `..._door`, `..._hms_errors` vs others).
+
+Printer entities: `unique_id = <serial>_<key>`. Keys we use:
+
+| Key | Domain | Meaning |
+|---|---|---|
+| `online` | binary_sensor | Printer connected |
+| `print_status` | sensor (enum) | `running`, `pause`, `prepare`, `init`, `slicing`, `finish`, `failed`, `idle`, `offline`, `unknown` |
+| `stage` | sensor (enum) | Detailed stage (`printing`, `auto_bed_leveling`, `paused_filament_runout`, ~80 values) |
+| `print_progress`, `current_layer`, `total_layers` | sensor | % and layers |
+| `remaining_time` | sensor | **Hours** (float) |
+| `start_time`, `end_time` | sensor | ISO timestamps |
+| `subtask_name`, `gcode_file`, `print_type` | sensor | Job name, plate path, `cloud`/`local`/... |
+| `print_weight`, `print_length` | sensor | g, m |
+| `nozzle_temp`, `target_nozzle_temp`, `bed_temp`, `target_bed_temp`, `chamber_temp` | sensor | °C |
+| `cooling_fan_speed` (part), `aux_fan_speed`, `chamber_fan_speed`, `heatbreak_fan_speed` | sensor | % |
+| `speed_profile` | sensor (enum) | `silent`/`standard`/`sport`/`ludicrous`; attribute `modifier` = % |
+| `chamber_light` | light | on/off |
+| `door_open` | binary_sensor | Enclosure door |
+| `nozzle_diameter`, `nozzle_type` | sensor | mm, e.g. `hardened_steel` |
+| `print_bed_type` | sensor | e.g. `textured_plate` |
+| `active_tray` | sensor | Name of the feeding tray; attributes include `ams_index` (255 = external), `tray_index` |
+| `printable_objects`, `skipped_objects` | sensor | Count; attribute `objects` = `{ "<id>": "<name>" }` (ids for `skip_objects`) |
+| `hms` | binary_sensor | On when HMS errors; attributes `Count`, then per error `<n>-Code` (`HMS_0C00_0100_0001_0004`), `<n>-Error` (text), `<n>-Wiki` (URL), `<n>-Severity` (`fatal`...). Verified 2026-11-27 |
+| `print_error` | binary_sensor | Print error flag |
+| `camera` | camera | Snapshot source; its attributes carry an `access_token` (redacted) |
+| `camera` | switch | Camera enabled (mapped as `camera_enabled`) |
+| `developer_lan_mode`, `mqtt_mode`, `mqtt_encryption`, `hybrid_mode_blocks_control` | diagnostics | Capability hints (§4) |
+| `serial`, `printer_name`, `ip_address` | sensor | Contain the serial or IP: never output |
+
+AMS entities: `unique_id = <MODEL>_<serial>_AMS_<amsSerial>_<key>`; unit number from the device name suffix `_AMS_<n>`. Keys: `tray_1`..`tray_4`, `humidity` (%), `humidity_index` (1–5), `temperature`, `active_ams`, and on heated units (AMS 2 Pro / HT) `drying` + `remaining_drying_time` (hours).
+
+Tray attributes: `name`, `type`, `filament_id` (= `tray_info_idx`, e.g. `GFA00`), `color` (`#RRGGBBAA`), `cols`, `remain` (%; `-1` and `remain_enabled: false` when not tracked), `empty`, `active`, `nozzle_temp_min/max`, `tag_uid`, `tray_uuid` (RFID ids: never output).
+
+External spool: its own device (model `External Spool`) with one sensor using the same tray attributes; reported as `trayIndex` 254.
+
+The owner's hardware: printer 1 has one **AMS 2 Pro** (heated, so drying is possible); printer 2 has **two standard AMS** (trays 0–7).
+
+### 8.2 ha-bambulab services
+
+`bambu_lab.send_command` (gcode), `print_project_file` (file already on SD), `skip_objects`, `move_axis`, `load_filament`, `unload_filament`, `extrude_retract`, `set_filament`, `read_rfid`, `start_filament_drying` / `stop_filament_drying` (AMS 2 Pro / HT), `get_filament_data`. All physical: none are called before Phase 3, and only with confirm gating.
 
 ## 9. Transports and deployment
 

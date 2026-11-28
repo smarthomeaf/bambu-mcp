@@ -67,7 +67,9 @@ export class Redactor {
   }
 }
 
-const SECRET_KEY = /^(access_?code|password|passwd|token|secret|api_?key|authorization|serial)$/i;
+// access_token: HA camera entities carry one in their attributes.
+const SECRET_KEY =
+  /^(access_?code|access_?token|password|passwd|token|secret|api_?key|authorization|serial|serial_?number|tag_?uid|tray_?uuid)$/i;
 
 function errorText(err: Error): string {
   return err.message || err.name;
