@@ -1,0 +1,113 @@
+# Bambu LAN Protocol Notes
+
+Working notes for a clean-room implementation. Primary public reference: the OpenBambuAPI project (github.com/Doridian/OpenBambuAPI). Practical details below were gathered from reading existing open-source MCP servers' documentation; treat anything marked **VERIFY** as unconfirmed on the owner's X1C firmware.
+
+Do not copy code from GPL/AGPL projects. Use these notes and the OpenBambuAPI docs.
+
+## Prerequisites on the printer
+
+- **Developer Mode** is needed for third-party clients to send commands over LAN on current firmware. It appears after enabling **LAN Only Mode** (Settings > Network on the X1C touchscreen).
+- Minimum firmware for Developer Mode on X1 series: `01.08.03.00`.
+- LAN Only Mode disconnects the printer from Bambu cloud. The Bambu Handy app stops working. Bambu Studio and OrcaSlicer still work over LAN.
+- The **Access Code** on the same screen is the LAN password. Refreshing it kills existing connections (including HA's).
+- Serial number: Settings > Device on the touchscreen, or in Bambu Studio device management. X1 serials start `01X` (**VERIFY** on these units).
+
+## MQTT
+
+- Broker on the printer, `mqtts://<ip>:8883`, TLS with a self-signed cert (`rejectUnauthorized: false`; optionally pin the cert fingerprint on first connect).
+- Username `bblp`, password = access code.
+- Topics:
+  - Subscribe: `device/<SERIAL>/report`
+  - Publish: `device/<SERIAL>/request`
+- After subscribing, publish `{"pushing": {"sequence_id": "0", "command": "pushall"}}` to get a full state dump. **VERIFY** exact field names against OpenBambuAPI.
+- The first report from an idle printer can be sparse (module info only). AMS data may arrive on a later push. Retry after a ~1.5 s settle window when expected fields are missing.
+- Reports are often deltas. Keep a merged state object per printer.
+- Increment `sequence_id` per command and match responses where the printer echoes it.
+- Concurrency: reports suggest instability with multiple simultaneous local clients. Keep our connection short-lived when HA is also connected. **VERIFY** practical limit on X1C.
+
+### Common commands (payload shape, verify field names)
+
+- Pause / resume / stop: `{"print": {"sequence_id": "N", "command": "pause" | "resume" | "stop"}}`
+- Chamber light: `{"system": {"sequence_id": "N", "command": "ledctrl", "led_node": "chamber_light", "led_mode": "on" | "off" | "flashing", ...}}`
+- Speed level: `{"print": {"sequence_id": "N", "command": "print_speed", "param": "1".."4"}}` (1 silent, 2 standard, 3 sport, 4 ludicrous)
+- Raw gcode line (temps, fans): `{"print": {"sequence_id": "N", "command": "gcode_line", "param": "M104 S220\n"}}`
+  - Nozzle `M104 S<t>`, bed `M140 S<t>`, fans `M106 P1|P2|P3 S<0-255>` (P1 part, P2 aux, P3 chamber; scale 0-100% to 0-255)
+- Clear errors: `clean_print_error` command (**VERIFY** payload).
+- Skip objects: `skip_objects` command with object id list (**VERIFY** payload).
+- AMS drying: `print.ams_control`-style command; only on heated AMS units (AMS 2 Pro / AMS HT). Standard AMS on X1C likely unsupported. **VERIFY** which AMS the owner has.
+- RFID reread: `ams_get_rfid` for a given ams/slot. Can move filament; idle only.
+
+### Starting a 3MF print: `project_file`
+
+Publish to `device/<SERIAL>/request`:
+
+```json
+{
+  "print": {
+    "sequence_id": "N",
+    "command": "project_file",
+    "param": "Metadata/plate_1.gcode",
+    "subtask_name": "part.gcode.3mf",
+    "file": "part.gcode.3mf",
+    "url": "ftp:///part.gcode.3mf",
+    "md5": "",
+    "project_id": "0", "profile_id": "0", "task_id": "0", "subtask_id": "0",
+    "timelapse": false,
+    "bed_type": "auto",
+    "bed_leveling": true, "bed_levelling": true,
+    "flow_cali": true, "vibration_cali": true, "layer_inspect": true,
+    "use_ams": true,
+    "ams_mapping": [0, -1, -1, -1, -1]
+  }
+}
+```
+
+Notes:
+- `param` is the plate path inside the 3MF, not a filesystem path.
+- `url` must have **three slashes** (`ftp:///name`). The empty host is required; `ftp://name` is rejected.
+- Both spellings `bed_leveling` and `bed_levelling` are sent because firmware has used both.
+- `md5` may be empty; computing it from the plate gcode is better.
+- Keep remote filenames plain ASCII, ending `.gcode.3mf`.
+
+### AMS mapping formats
+
+- **X1 / P1 / A1:** `ams_mapping` is a 5-element array. Position `i` is the project filament index; the value is the physical AMS tray feeding it (unit*4 + slot, 0-based). Unused = `-1`. Single filament from tray 0: `[0, -1, -1, -1, -1]`.
+- **H2 series:** project-length `ams_mapping` plus a parallel `ams_mapping2` array of `{ams_id, slot_id}` objects (`255/255` = unused). Not needed for X1C, but put it behind the per-model builder so H2 support can be added later.
+- Second AMS unit trays are 4–7, and so on.
+
+## FTPS
+
+- Implicit TLS on port **990**. User `bblp`, password = access code. Self-signed cert.
+- The printer's FTPS server **requires TLS session reuse** between control and data channels. Some clients fail with `522 SSL connection failed: session reuse required`. Node's `basic-ftp` with `secure: "implicit"` is reported to work; curl also works (`curl -k --ftp-pasv --ssl-reqd -u bblp:<code> -T file ftps://<ip>:990/<name>`).
+- Upload target: FTP root (maps to the SD card) or `cache/`. Match the `url` in `project_file` to where the file actually landed.
+- Known bug in some JS libraries: changing into the target dir and then uploading with the full relative path, producing `cache/cache/file`. Upload with the basename after `ensureDir`.
+- Useful dirs: `cache/`, `timelapse/`, `logs/`.
+
+## Camera
+
+- **X1 series:** RTSPS at `rtsps://bblp:<code>@<ip>:322/streaming/live/1`. Grab one frame with `ffmpeg -rtsp_transport tcp -i <url> -frames:v 1 out.jpg`. Never log this URL; it contains the access code.
+- **A1 / P1:** proprietary TLS stream on port 6000 with an 80-byte auth packet. Not needed for X1C; keep behind the per-model camera interface.
+- **VERIFY** whether RTSPS needs LAN Only Mode or works with the camera's "LAN liveview" toggle alone.
+
+## Discovery
+
+- Printers announce over SSDP on the local network. **VERIFY** port (commonly reported as UDP 2021) and the fields included (serial, model, IP, name).
+
+## 3MF structure (sliced)
+
+- Zip archive. Useful entries:
+  - `Metadata/plate_<n>.gcode` — plate gcode (presence = sliced)
+  - `Metadata/plate_<n>.json` — objects, filament ids used on the plate
+  - `Metadata/slice_info.config` — XML: printer model id, nozzle, filaments with `tray_info_idx`, color, used grams, prediction time
+  - `Metadata/project_settings.config` — JSON: printer settings, filament profiles, embedded AMS mapping
+- Read printer model and nozzle from slice info for the preflight model check.
+
+## HMS errors
+
+- HMS codes arrive in reports as attr/code pairs. Bambu publishes a code table on its wiki. Ship a local lookup table in `src/bambu/hms.ts` and fall back to the raw code plus a wiki URL.
+
+## Bambu Studio CLI (optional slicing)
+
+- Known upstream issues with profile inheritance in CLI mode (BambuStudio GitHub issues #9636 and #9968). Workaround: flatten inherited profiles into a single resolved JSON before invoking the CLI.
+- Single-color slicing via CLI reported working on X1C. Multi-color: slice in the GUI.
+- Linux build exists for Docker use; heavy. Keep it in a separate image.

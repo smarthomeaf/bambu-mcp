@@ -1,0 +1,76 @@
+# TASKS
+
+Work top to bottom. Each phase should end with something usable. Ask the owner before any step that touches real hardware beyond reading.
+
+## Phase 0: Scaffold
+- [ ] Init TS project (strict), eslint, prettier, vitest
+- [ ] MCP server skeleton with stdio and Streamable HTTP transports (`MCP_TRANSPORT`)
+- [ ] Bearer token auth + origin allowlist for HTTP mode; `/healthz`
+- [ ] Config loader: YAML + `${ENV}` expansion, zod validation, clear startup errors
+- [ ] Redaction utility (access codes, tokens, serials, RTSPS URLs) wired into logger and error formatting
+- [ ] Path guard for workspace
+- [ ] Dockerfile (non-root, `/data` volume, ffmpeg included)
+
+## Phase 1: Read-only, via Home Assistant
+- [ ] HA client (REST + WebSocket)
+- [ ] Discover ha-bambulab devices/entities; match to configured printers by serial
+- [ ] **VERIFY** and document the entity map in `docs/SPEC.md` §8 (use the owner's live HA)
+- [ ] Status normalizer -> common `PrinterStatus` type
+- [ ] Tools: `printers` (list, capabilities), `status` (brief/full), `camera` (HA source), `ams inventory`
+- [ ] Resources: `bambu://printers`, `bambu://printer/{id}/status|ams|hms`
+- [ ] HMS code lookup table
+- [ ] `bambu_guide` prompt
+- [ ] Live read-only test against both X1Cs
+
+**Milestone:** "How are my prints doing?" works across both printers with zero direct printer connections.
+
+## Phase 2: Capability probe + direct LAN (read)
+- [ ] Clean-room MQTT client: connect, subscribe, pushall, merged state, settle retry, short-lived connection policy, per-printer serialization
+- [ ] Capability probe (`lanReachable`, `lanAuth`, `ftps`, `camera`)
+- [ ] **VERIFY** a reliable `lanControl` (Developer Mode) detection method; document it
+- [ ] Direct status fallback when HA is down
+- [ ] Direct RTSPS camera fallback (ffmpeg), URL never logged
+- [ ] `files list` via FTPS
+
+**Milestone:** capability report clearly shows what each printer allows today.
+
+## Phase 3: Control
+- [ ] Command payload builders (pure, snapshot tested) per model
+- [ ] Routing: HA control first where it works, direct second, per SPEC §3.1
+- [ ] `control` tool: pause, resume, stop, light, speed, temperature, fan, clear_errors, skip_objects
+- [ ] Confirm gating + previews; safety clamps; per-printer rate limit
+- [ ] Fake MQTT printer for end-to-end tests
+- [ ] Live test (with the owner's OK): light toggle only
+
+## Phase 4: Print pre-sliced 3MF
+- [ ] 3MF parser: plates, objects, filaments, model id, nozzle, grams, time, md5
+- [ ] `print_job inspect | objects`
+- [ ] AMS matcher (`ams match`) with claimed-slot tracking and structured missing reasons
+- [ ] Preflight (SPEC §7), including hard model/nozzle mismatch fail and optional snapshot
+- [ ] FTPS upload (basename after ensureDir; session reuse verified)
+- [ ] `project_file` builder + `print_job start | upload`
+- [ ] `printer: auto` selection with explanation
+- [ ] `files delete | download`
+- [ ] Live test (with the owner's OK): small calibration print on one X1C
+
+**Milestone:** "Print this file on whichever printer has white PLA loaded" works end to end.
+
+## Phase 5: STL editing
+- [ ] STL read/write (binary + ASCII)
+- [ ] **VERIFY** `manifold-3d` WASM works in Node + Docker within size budget
+- [ ] `mesh` actions: info, scale (incl. fitTo), rotate, lay_flat, center, extend_base, repair
+- [ ] Never overwrite input; versioned outputs
+
+## Phase 6: CLI slicing (optional module)
+- [ ] Bambu Studio CLI wrapper with profile flattening
+- [ ] Templates: list / save / inspect
+- [ ] Live AMS filament auto-selection for single-color slices
+- [ ] `slicer` Docker image variant
+- [ ] Clearly label multi-color as GUI-only
+
+## Phase 7: Nice to have
+- [ ] HA WebSocket subscriptions for "notify when done" / failure alerts
+- [ ] Timelapse download and listing
+- [ ] Print queue across both printers
+- [ ] H2-series payload support (if the owner ever adds one)
+- [ ] Publish (decide license; MIT likely)
