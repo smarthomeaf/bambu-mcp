@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { ConfigError, loadConfig } from "./config/load.js";
 import type { AppContext } from "./context.js";
+import { DirectPool } from "./bambu/pool.js";
 import { HaClient } from "./ha/client.js";
 import { Logger } from "./log.js";
 import { PrinterService } from "./printers/service.js";
@@ -38,6 +39,7 @@ async function main(): Promise<void> {
     await mkdir(config.workspace.dir, { recursive: true });
 
     const registry = new PrinterRegistry(config.printers);
+    const pool = new DirectPool(config.direct);
     const ha = config.homeAssistant
       ? new HaClient({ ...config.homeAssistant, printers: config.printers, log, redactor })
       : undefined;
@@ -48,7 +50,7 @@ async function main(): Promise<void> {
       log,
       version: readVersion(),
       ha,
-      printers: new PrinterService(registry, ha, redactor, config.slicer.enabled),
+      printers: new PrinterService(registry, ha, redactor, config.slicer.enabled, { pool }),
     };
     if (!ha)
       log.warn(
@@ -63,6 +65,7 @@ async function main(): Promise<void> {
     const stopTransport = transport === "stdio" ? await startStdio(ctx) : await startHttp(ctx);
     const stop = async () => {
       ha?.close();
+      await pool.closeAll();
       await stopTransport();
     };
 

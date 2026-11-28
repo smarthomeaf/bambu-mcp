@@ -86,7 +86,13 @@ describe("HTTP transport", () => {
       }),
     );
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["ams", "camera", "printers", "status"]);
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      "ams",
+      "camera",
+      "files",
+      "printers",
+      "status",
+    ]);
 
     // No HA configured in this test: tools degrade with a clear reason and fix.
     const result = await client.callTool({ name: "printers", arguments: { action: "list" } });

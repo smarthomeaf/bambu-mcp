@@ -25,12 +25,13 @@ Work top to bottom. Each phase should end with something usable. Ask the owner b
 **Milestone:** "How are my prints doing?" works across both printers with zero direct printer connections.
 
 ## Phase 2: Capability probe + direct LAN (read)
-- [ ] Clean-room MQTT client: connect, subscribe, pushall, merged state, settle retry, short-lived connection policy, per-printer serialization
-- [ ] Capability probe (`lanReachable`, `lanAuth`, `ftps`, `camera`)
+- [x] Clean-room MQTT client: connect, subscribe, pushall, merged state, settle retry, short-lived connection policy, per-printer serialization
+- [x] Capability probe (`lanReachable`, `lanAuth`, `ftps`, `camera`) — on demand, cached 5 min, read-only
 - [x] **VERIFY** a reliable `lanControl` (Developer Mode) detection method; document it — ha-bambulab's `developer_lan_mode` sensor (SPEC §4); direct probe still needed without HA
-- [ ] Direct status fallback when HA is down
-- [ ] Direct RTSPS camera fallback (ffmpeg), URL never logged
-- [ ] `files list` via FTPS
+- [x] Direct status fallback when HA is down (status + AMS)
+- [x] Direct RTSPS camera fallback (ffmpeg), URL never logged
+- [x] `files list` via FTPS
+- [ ] Live read-only probe against both X1Cs (needs the access codes)
 
 **Milestone:** capability report clearly shows what each printer allows today.
 

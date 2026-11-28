@@ -25,6 +25,31 @@ Do not copy code from GPL/AGPL projects. Use these notes and the OpenBambuAPI do
 - Increment `sequence_id` per command and match responses where the printer echoes it.
 - Concurrency: reports suggest instability with multiple simultaneous local clients. Keep our connection short-lived when HA is also connected. **VERIFY** practical limit on X1C.
 
+### Report fields we read (Phase 2)
+
+From `print` in the merged report (OpenBambuAPI names; **VERIFY** on the owner's firmware with the live probe):
+
+| Field | Meaning |
+|---|---|
+| `gcode_state` | `IDLE` `PREPARE` `SLICING` `RUNNING` `PAUSE` `FINISH` `FAILED` |
+| `mc_percent`, `mc_remaining_time` | Progress %, minutes left |
+| `layer_num`, `total_layer_num` | Layers |
+| `subtask_name`, `gcode_file`, `print_type` | Job |
+| `nozzle_temper`, `nozzle_target_temper`, `bed_temper`, `bed_target_temper`, `chamber_temper` | °C |
+| `cooling_fan_speed`, `big_fan1_speed` (aux), `big_fan2_speed` (chamber), `heatbreak_fan_speed` | 0–15 steps (we report %) |
+| `spd_lvl` (1–4), `spd_mag` (%) | Speed profile |
+| `lights_report[]` | `{node: "chamber_light", mode}` |
+| `hms[]` | `{attr, code}` ints |
+| `print_error` | Non-zero = error |
+| `nozzle_diameter`, `nozzle_type` | Nozzle |
+| `ams.ams[]` | Units: `id` (0-based), `humidity` (index, **VERIFY** direction), `humidity_raw` (%), `temp`, `tray[]` |
+| `ams.ams[].tray[]` | `id` (0–3), `tray_type`, `tray_sub_brands`, `tray_color` (RRGGBBAA), `tray_info_idx`, `remain` (-1 = unknown), `nozzle_temp_min/max`, `tag_uid`/`tray_uuid` (never output) |
+| `ams.tray_now` | Active global tray index; 254 external, 255 none |
+| `vt_tray` | External spool, same fields as a tray |
+| `stg_cur` | Stage code (not mapped yet; HA has the names) |
+
+Not read directly yet: door state (a bit in `home_flag`/`stat`, **VERIFY**), bed type, start/end times. HA provides these.
+
 ### Common commands (payload shape, verify field names)
 
 - Pause / resume / stop: `{"print": {"sequence_id": "N", "command": "pause" | "resume" | "stop"}}`
@@ -88,6 +113,7 @@ Notes:
 - **X1 series:** RTSPS at `rtsps://bblp:<code>@<ip>:322/streaming/live/1`. Grab one frame with `ffmpeg -rtsp_transport tcp -i <url> -frames:v 1 out.jpg`. Never log this URL; it contains the access code.
 - **A1 / P1:** proprietary TLS stream on port 6000 with an 80-byte auth packet. Not needed for X1C; keep behind the per-model camera interface.
 - **VERIFY** whether RTSPS needs LAN Only Mode or works with the camera's "LAN liveview" toggle alone.
+- ffmpeg gets the URL as an argument, so it's visible in the local process list for the second it runs. It is never logged, and ffmpeg's stderr (which can echo it) is never passed through.
 
 ## Discovery
 

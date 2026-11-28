@@ -13,10 +13,14 @@ export function registerPrintersTool(server: McpServer, ctx: AppContext): void {
       inputSchema: {
         action: z.enum(["list", "capabilities"]).default("list"),
         printer: z.string().optional().describe("id, name or alias; default all"),
+        refresh: z
+          .boolean()
+          .default(false)
+          .describe("capabilities: re-probe the LAN now (else cached 5 min)"),
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ action, printer }) => {
+    async ({ action, printer, refresh }) => {
       try {
         const targets = ctx.printers.select(printer);
         switch (action) {
@@ -39,7 +43,7 @@ export function registerPrintersTool(server: McpServer, ctx: AppContext): void {
                     name: p.name,
                     model: p.model,
                     control: p.control,
-                    ...(await ctx.printers.capabilities(p)),
+                    ...(await ctx.printers.capabilities(p, refresh)),
                   }),
                   ctx.redactor,
                 ),

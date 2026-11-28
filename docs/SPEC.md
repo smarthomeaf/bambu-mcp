@@ -45,12 +45,13 @@ MCP client (Claude Code / Desktop / other)
 
 | Need | First choice | Fallback |
 |---|---|---|
-| Status, temps, progress, AMS trays, HMS | HA entities | Direct MQTT `push_all` (on-demand, then disconnect) |
+| Status, temps, progress, AMS trays, HMS | HA entities | Direct MQTT `pushall` (on demand, pooled, closes after `idleTimeoutSec`). Used only when HA can't answer |
 | Pause / resume / stop, speed | Direct MQTT (needs Developer Mode). ha-bambulab creates **no** pause/resume/stop/speed entities on these printers in their current mode | Not available; say why |
 | Chamber light | HA `light.*` entity (exists; **VERIFY** it works without Developer Mode, Phase 3 light test) | Direct MQTT |
 | Skip objects, AMS dry, RFID reread, gcode (temps, fans) | HA services `bambu_lab.skip_objects`, `start_filament_drying`/`stop_filament_drying`, `read_rfid`, `send_command` exist (**VERIFY** they work without Developer Mode) | Direct MQTT (needs Developer Mode) |
 | Upload file, start 3MF print | Direct FTPS + MQTT (needs Developer Mode). HA has `bambu_lab.print_project_file`, but only for a file already on the SD card | Not available; say why |
-| Camera snapshot | HA camera entity via `/api/camera_proxy` | Direct RTSPS (needs LAN access) |
+| Camera snapshot | HA camera entity via `/api/camera_proxy` | Direct RTSPS via ffmpeg (X1/H2; needs access code + LAN liveview) |
+| SD card file list | Direct FTPS (port 990) | Not available; say why |
 
 Checked against the owner's HA on 2026-11-27 (ha-bambulab, X1C firmware 01.12.00.00, both printers with MQTT encryption on and Developer LAN mode off). Physical tests of the HA controls wait for Phase 3 and the owner's OK.
 
@@ -64,7 +65,9 @@ Bambu printers reportedly get unstable with several concurrent local MQTT client
 
 ## 4. Capability gating
 
-Each printer has a capability set, computed at startup and refreshed every `capabilityRefreshSec` (default 300) or on demand:
+Each printer has a capability set. HA-derived entries are live; the direct LAN probe runs **on demand** (`printers action:capabilities`) and is cached for 5 minutes (`refresh: true` forces a new probe). We deliberately don't probe on a timer: every probe is an extra MQTT login on a printer that already has Home Assistant connected (§3.2).
+
+The probe is read-only: TCP checks on 8883/990/322, an MQTT login (no publish), an FTPS login (no listing), and an ffmpeg presence check. It never grabs a camera frame or sends a command.
 
 ```ts
 type Capabilities = {
@@ -82,7 +85,8 @@ type Capabilities = {
 
 - `lanControl` detection: ha-bambulab has a **`developer_lan_mode`** binary sensor (diagnostic) that reports Developer Mode directly, so we read that first. Without HA: (b) probe with a state-preserving command in Phase 2; (c) config override. Related HA diagnostics: `mqtt_mode` (`bambu_cloud` | `local`), `mqtt_encryption`, `hybrid_mode_blocks_control`.
 - Phase 1 reports each capability as `{ ok: true | false | null, detail, fix }`; `null` means not probed yet (the direct LAN probes arrive in Phase 2).
-- Config override per printer: `control: auto | direct | ha | readonly`.
+- Config override per printer: `control: auto | direct | ha | readonly`. `ha` = never connect directly; `direct` = skip HA for this printer.
+- `host` is optional when HA is available: the printer's IP comes from ha-bambulab's `ip_address` sensor. `accessCode` is required for anything direct.
 - Tools check capabilities before acting. A blocked action returns a structured error: what's missing and how to enable it (e.g. "Enable LAN Only + Developer Mode on the printer: Settings > Network").
 
 ## 5. Printer registry
@@ -188,7 +192,7 @@ The main print path. Input is a `.gcode.3mf` (GUI-sliced recommended).
 
 ### 6.7 `files`
 Printer SD card.
-- `list` — grouped by `cache/`, `timelapse/`, root.
+- `list` — grouped by root, `cache/`, `timelapse/` (optional `dir`: root | cache | timelapse | logs). Phase 2.
 - `delete` — `confirm: true`; only within allowed dirs; reject `..`.
 - `download` — pull a file (e.g. timelapse) into the workspace.
 
