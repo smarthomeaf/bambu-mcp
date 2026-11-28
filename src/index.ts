@@ -4,6 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { ConfigError, loadConfig } from "./config/load.js";
 import type { AppContext } from "./context.js";
 import { DirectPool } from "./bambu/pool.js";
+import { RateLimiter } from "./control/rate.js";
 import { HaClient } from "./ha/client.js";
 import { Logger } from "./log.js";
 import { PrinterService } from "./printers/service.js";
@@ -51,6 +52,7 @@ async function main(): Promise<void> {
       version: readVersion(),
       ha,
       printers: new PrinterService(registry, ha, redactor, config.slicer.enabled, { pool }),
+      limiter: new RateLimiter(1000),
     };
     if (!ha)
       log.warn(

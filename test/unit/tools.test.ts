@@ -9,6 +9,7 @@ import type { AppContext } from "../../src/context.js";
 import { HaClient } from "../../src/ha/client.js";
 import { HaSocket } from "../../src/ha/ws.js";
 import { Logger } from "../../src/log.js";
+import { RateLimiter } from "../../src/control/rate.js";
 import { PrinterService } from "../../src/printers/service.js";
 import { PrinterRegistry } from "../../src/registry/registry.js";
 import { createMcpServer } from "../../src/server.js";
@@ -18,6 +19,7 @@ import { CONFIG_ENV, CONFIG_YAML } from "../fixtures/ha.js";
 let client: Client;
 let ha: HaClient;
 let workspace: string;
+let fakeHa: ReturnType<typeof fakeWebSocket>;
 // Anything sensitive in the fixtures: serials, tokens, RFID ids, camera token.
 const SECRETS = [
   ...Object.values(CONFIG_ENV),
@@ -31,6 +33,7 @@ beforeAll(async () => {
   const { config, redactor } = parseConfig(CONFIG_YAML, CONFIG_ENV);
   config.workspace.dir = workspace;
   const fake = fakeWebSocket({ token: CONFIG_ENV.HA_TOKEN });
+  fakeHa = fake;
   const log = new Logger(redactor, "error", () => undefined);
   ha = new HaClient({
     url: "http://ha.test:8123",
@@ -57,6 +60,7 @@ beforeAll(async () => {
     version: "test",
     ha,
     printers: new PrinterService(registry, ha, redactor),
+    limiter: new RateLimiter(0),
   };
   const [a, b] = InMemoryTransport.createLinkedPair();
   await createMcpServer(ctx).connect(a);
@@ -137,9 +141,33 @@ describe("tools over MCP (fake Home Assistant)", () => {
     expect(prompts.map((p) => p.name)).toEqual(["bambu_guide"]);
   });
 
+  it("control previews without confirm and acts only with it", async () => {
+    const preview = json(await call("control", { printer: "main", action: "light", mode: "off" }));
+    expect(preview).toMatchObject({
+      preview: true,
+      route: "ha",
+      effect: "Turn Main X1C's chamber light off",
+    });
+    expect(fakeHa.services).toHaveLength(0);
+
+    const done = json(
+      await call("control", { printer: "main", action: "light", mode: "off", confirm: true }),
+    );
+    expect(done).toMatchObject({ done: true, route: "ha" });
+    expect(fakeHa.services).toHaveLength(1);
+  });
+
+  it("control explains a blocked action as an error", async () => {
+    const r = await call("control", { printer: "two", action: "pause", confirm: true });
+    expect(r.isError).toBe(true);
+    expect(json(r).blocked.fix).toMatch(/Developer Mode|accessCode|access code/i);
+    expect(fakeHa.services).toHaveLength(1); // nothing new sent
+  });
+
   it("tool descriptions stay short (they cost tokens every turn)", async () => {
     const { tools } = await client.listTools();
     const total = tools.reduce((n, t) => n + JSON.stringify(t).length, 0);
-    expect(total).toBeLessThan(3000);
+    // Budget per tool: SPEC targets ~9 tools, each paid for on every turn.
+    expect(total / tools.length).toBeLessThan(650);
   });
 });

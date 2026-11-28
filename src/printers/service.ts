@@ -6,7 +6,7 @@ import {
   type FtpFactory,
   type RemoteFile,
 } from "../bambu/ftps.js";
-import { DirectError, type MqttTarget } from "../bambu/mqtt.js";
+import { DirectError, type BambuMqtt, type MqttTarget } from "../bambu/mqtt.js";
 import { tcpOpen } from "../bambu/net.js";
 import type { DirectPool } from "../bambu/pool.js";
 import { directAms, directStatus } from "../bambu/report.js";
@@ -50,6 +50,17 @@ export type DirectDeps = {
   ffmpeg?: string;
   tcpOpen?: typeof tcpOpen;
   probeCacheMs?: number;
+};
+
+export type ControlContext = {
+  haMap?: { ha: HaClient; map: PrinterEntityMap };
+  haError?: string;
+  devMode: boolean | null;
+  directTarget?: MqttTarget;
+  directError?: { message: string; fix?: string };
+  status?: PrinterStatus;
+  statusError?: string;
+  objects?: Record<string, string>;
 };
 
 type Probe = Pick<Capabilities, "lanReachable" | "lanAuth" | "ftps" | "camera"> & { at: number };
@@ -302,6 +313,46 @@ export class PrinterService {
     }
     this.probes.set(p.id, { ...out, at: Date.now() });
     return out;
+  }
+
+  /**
+   * Everything the control planner needs to pick a route, gathered without
+   * sending anything to the printer: HA mapping, Developer Mode (from HA),
+   * direct target, current status and the printable object ids.
+   */
+  async controlContext(p: PrinterConfig): Promise<ControlContext> {
+    const ctx: ControlContext = { devMode: null };
+    try {
+      ctx.haMap = await this.haMap(p);
+      const dev = ctx.haMap.ha.getState(ctx.haMap.map.entities.developer_lan_mode)?.state;
+      ctx.devMode = dev === "on" ? true : dev === "off" ? false : null;
+      const objs = ctx.haMap.ha.getState(ctx.haMap.map.entities.printable_objects)?.attributes
+        .objects;
+      if (objs && typeof objs === "object") ctx.objects = objs as Record<string, string>;
+    } catch (err) {
+      ctx.haError = safeErrorMessage(err, this.redactor);
+    }
+    try {
+      ctx.directTarget = await this.directTarget(p);
+    } catch (err) {
+      ctx.directError = {
+        message: safeErrorMessage(err, this.redactor),
+        fix: err instanceof CapabilityError ? err.fix : undefined,
+      };
+    }
+    try {
+      ctx.status = await this.status(p);
+    } catch (err) {
+      ctx.statusError = safeErrorMessage(err, this.redactor);
+    }
+    return ctx;
+  }
+
+  /** Run something on the printer's pooled direct connection. */
+  runDirect<T>(p: PrinterConfig, target: MqttTarget, fn: (m: BambuMqtt) => Promise<T>): Promise<T> {
+    const direct = this.direct;
+    if (!direct) throw new CapabilityError("Direct LAN access is not set up");
+    return this.wrapDirect(p, "MQTT", () => direct.pool.run(p.id, target, fn));
   }
 
   private failCap(err: unknown): Capability {

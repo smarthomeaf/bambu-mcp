@@ -106,6 +106,22 @@ export class HaClient {
     };
   }
 
+  /** Call an HA service (physical: callers gate it). */
+  async callService(
+    domain: string,
+    service: string,
+    serviceData: Record<string, unknown>,
+    target?: { entity_id?: string; device_id?: string },
+  ): Promise<void> {
+    await this.socket.command({
+      type: "call_service",
+      domain,
+      service,
+      service_data: serviceData,
+      ...(target ? { target } : {}),
+    });
+  }
+
   close(): void {
     this.unsubscribe?.();
     this.socket.close();

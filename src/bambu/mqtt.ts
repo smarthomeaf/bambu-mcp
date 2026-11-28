@@ -10,7 +10,8 @@
  * full dump (`pushall`) and re-asks once after a settle window if key fields
  * are still missing.
  *
- * Phase 2 only reads. Command publishing arrives in Phase 3 behind confirm gating.
+ * Commands go through `command()`; callers (src/control) do the confirm
+ * gating, clamping and rate limiting. Nothing here decides whether to act.
  */
 import { EventEmitter } from "node:events";
 import mqtt, { type IClientOptions, type MqttClient } from "mqtt";
@@ -20,6 +21,13 @@ export type BambuReport = Record<string, unknown> & {
 };
 
 export type MqttTarget = { host: string; serial: string; accessCode: string };
+
+export type CommandAck = {
+  sequenceId: string;
+  acked: boolean;
+  result?: string; // "success" | "fail" when the printer says
+  reason?: string;
+};
 
 export class DirectError extends Error {
   override name = "DirectError";
@@ -53,6 +61,7 @@ export class BambuMqtt {
   private state: BambuReport = {};
   private seq = 0;
   private reportListeners = new Set<() => void>();
+  private rawListeners = new Set<(msg: Record<string, unknown>) => void>();
   lastReportAt = 0;
 
   constructor(
@@ -97,6 +106,47 @@ export class BambuMqtt {
       }
     }
     return this.state;
+  }
+
+  /**
+   * Publish a command built for a sequence id and wait briefly for the printer
+   * to echo that id. No echo is not an error: some firmware never acks, and a
+   * printer without Developer Mode silently ignores commands (we gate on that
+   * before calling this).
+   */
+  async command(
+    build: (seq: number) => Record<string, Record<string, unknown>>,
+    ackTimeoutMs = 3000,
+  ): Promise<CommandAck> {
+    await this.connect();
+    const seq = this.nextSeq();
+    const payload = build(seq);
+    const sid = String(seq);
+    const ack = new Promise<CommandAck>((resolve) => {
+      const done = (a: CommandAck) => {
+        clearTimeout(timer);
+        this.rawListeners.delete(onMsg);
+        resolve(a);
+      };
+      const onMsg = (msg: Record<string, unknown>) => {
+        for (const section of Object.values(msg)) {
+          const s = section as Record<string, unknown> | null;
+          if (s && typeof s === "object" && String(s.sequence_id) === sid) {
+            const result = typeof s.result === "string" ? s.result.toLowerCase() : undefined;
+            return done({
+              sequenceId: sid,
+              acked: true,
+              result,
+              reason: typeof s.reason === "string" ? s.reason : undefined,
+            });
+          }
+        }
+      };
+      const timer = setTimeout(() => done({ sequenceId: sid, acked: false }), ackTimeoutMs);
+      this.rawListeners.add(onMsg);
+    });
+    this.publish(payload);
+    return ack;
   }
 
   async close(): Promise<void> {
@@ -196,6 +246,7 @@ export class BambuMqtt {
     this.state = deepMerge(this.state, msg as Record<string, unknown>) as BambuReport;
     this.lastReportAt = Date.now();
     for (const l of [...this.reportListeners]) l();
+    for (const l of [...this.rawListeners]) l(msg as Record<string, unknown>);
   }
 }
 

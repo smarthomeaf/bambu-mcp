@@ -4,11 +4,20 @@
  */
 import { DEVICES, ENTITIES, STATES } from "./ha.js";
 
-export type FakeHaOptions = { token: string; rejectAuth?: boolean; registries?: boolean };
+export type FakeHaOptions = {
+  token: string;
+  rejectAuth?: boolean;
+  registries?: boolean;
+  /** Per-entity state overrides on top of the shared fixture. */
+  states?: Record<string, { state: string; attributes?: Record<string, unknown> }>;
+  failServices?: boolean;
+};
 
 export function fakeWebSocket(opts: FakeHaOptions) {
   const sockets: FakeWs[] = [];
   const sent: Record<string, unknown>[] = [];
+  const services: { domain: string; service: string; service_data: unknown; target?: unknown }[] =
+    [];
 
   class FakeWs {
     readyState = 0;
@@ -53,10 +62,41 @@ export function fakeWebSocket(opts: FakeHaOptions) {
           this.emit({ id: msg.id, type: "result", success: true, result: null });
           const a: Record<string, unknown> = {};
           for (const id of msg.entity_ids ?? []) {
-            const st = STATES[id];
+            const o = opts.states?.[id];
+            const st = o
+              ? {
+                  state: o.state,
+                  attributes: o.attributes ?? {},
+                  lastUpdated: STATES[id]?.lastUpdated ?? 0,
+                }
+              : STATES[id];
             if (st) a[id] = { s: st.state, a: st.attributes, lu: st.lastUpdated / 1000 };
           }
           return this.emit({ id: msg.id, type: "event", event: { a } });
+        }
+        case "call_service": {
+          const m = msg as unknown as {
+            domain: string;
+            service: string;
+            service_data: unknown;
+            target?: unknown;
+          };
+          services.push({
+            domain: m.domain,
+            service: m.service,
+            service_data: m.service_data,
+            target: m.target,
+          });
+          return this.emit(
+            opts.failServices
+              ? {
+                  id: msg.id,
+                  type: "result",
+                  success: false,
+                  error: { code: "home_assistant_error", message: "Printer not in developer mode" },
+                }
+              : { id: msg.id, type: "result", success: true, result: { context: {} } },
+          );
         }
         default:
           return this.emit({
@@ -79,5 +119,5 @@ export function fakeWebSocket(opts: FakeHaOptions) {
       this.onclose?.();
     }
   }
-  return { Impl: FakeWs as unknown as typeof WebSocket, sockets, sent };
+  return { Impl: FakeWs as unknown as typeof WebSocket, sockets, sent, services };
 }

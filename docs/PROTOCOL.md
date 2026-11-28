@@ -52,13 +52,14 @@ Not read directly yet: door state (a bit in `home_flag`/`stat`, **VERIFY**), bed
 
 ### Common commands (payload shape, verify field names)
 
-- Pause / resume / stop: `{"print": {"sequence_id": "N", "command": "pause" | "resume" | "stop"}}`
+- Pause / resume / stop: `{"print": {"sequence_id": "N", "command": "pause" | "resume" | "stop", "param": ""}}`
+- Acks: the printer echoes the command's `sequence_id` in a report section, usually with `result: "success" | "fail"` and sometimes `reason` (**VERIFY** on these printers). We wait 3 s.
 - Chamber light: `{"system": {"sequence_id": "N", "command": "ledctrl", "led_node": "chamber_light", "led_mode": "on" | "off" | "flashing", ...}}`
 - Speed level: `{"print": {"sequence_id": "N", "command": "print_speed", "param": "1".."4"}}` (1 silent, 2 standard, 3 sport, 4 ludicrous)
 - Raw gcode line (temps, fans): `{"print": {"sequence_id": "N", "command": "gcode_line", "param": "M104 S220\n"}}`
   - Nozzle `M104 S<t>`, bed `M140 S<t>`, fans `M106 P1|P2|P3 S<0-255>` (P1 part, P2 aux, P3 chamber; scale 0-100% to 0-255)
-- Clear errors: `clean_print_error` command (**VERIFY** payload).
-- Skip objects: `skip_objects` command with object id list (**VERIFY** payload).
+- Clear errors: `{"print": {"command": "clean_print_error", "subtask_id": "", "print_error": 0}}` (**VERIFY** fields).
+- Skip objects: `{"print": {"command": "skip_objects", "obj_list": [ids]}}` (**VERIFY**). Ids match ha-bambulab's `printable_objects` attribute keys.
 - AMS drying: `print.ams_control`-style command; only on heated AMS units (AMS 2 Pro / AMS HT). The owner has one AMS 2 Pro (printer 1) and two standard AMS (printer 2). ha-bambulab exposes `bambu_lab.start_filament_drying` (45–65 °C on AMS 2 Pro, 1–24 h).
 - RFID reread: `ams_get_rfid` for a given ams/slot. Can move filament; idle only.
 

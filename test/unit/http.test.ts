@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseConfig } from "../../src/config/load.js";
 import type { AppContext } from "../../src/context.js";
 import { Logger } from "../../src/log.js";
+import { RateLimiter } from "../../src/control/rate.js";
 import { PrinterService } from "../../src/printers/service.js";
 import { PrinterRegistry } from "../../src/registry/registry.js";
 import { buildHttpApp } from "../../src/transport/http.js";
@@ -27,6 +28,7 @@ beforeAll(async () => {
     registry,
     ha: undefined,
     printers: new PrinterService(registry, undefined, redactor),
+    limiter: new RateLimiter(0),
     redactor,
     log: new Logger(redactor, "debug", (l) => logLines.push(l)),
     version: "test",
@@ -89,6 +91,7 @@ describe("HTTP transport", () => {
     expect(tools.map((t) => t.name).sort()).toEqual([
       "ams",
       "camera",
+      "control",
       "files",
       "printers",
       "status",

@@ -1,4 +1,5 @@
 import type { Config } from "./config/schema.js";
+import type { RateLimiter } from "./control/rate.js";
 import type { HaClient } from "./ha/client.js";
 import type { Logger } from "./log.js";
 import type { PrinterService } from "./printers/service.js";
@@ -14,4 +15,5 @@ export type AppContext = {
   version: string;
   ha: HaClient | undefined;
   printers: PrinterService;
+  limiter: RateLimiter;
 };

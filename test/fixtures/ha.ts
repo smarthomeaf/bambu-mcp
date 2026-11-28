@@ -303,6 +303,9 @@ export const STATES: Record<string, HaState> = {
   "sensor.printer_b_print_type": st("cloud"),
   "sensor.printer_b_print_weight": st("61.75"),
   "sensor.printer_b_active_tray": st("Bambu PLA Basic"),
+  "sensor.printer_b_printable_objects": st("3", {
+    objects: { "409": "Bracket", "512": "Bracket", "877": "Clip" },
+  }),
   "sensor.printer_b_ams_1_humidity": st("22"),
   "sensor.printer_b_ams_1_tray_1": tray("Bambu PLA Basic", "#FFFFFFFF", 40),
   "sensor.printer_b_ams_2_tray_1": tray("Bambu PETG HF", "#1E50C8FF", -1, "GFG02", "PETG"),

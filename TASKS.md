@@ -36,12 +36,12 @@ Work top to bottom. Each phase should end with something usable. Ask the owner b
 **Milestone:** capability report clearly shows what each printer allows today.
 
 ## Phase 3: Control
-- [ ] Command payload builders (pure, snapshot tested) per model
-- [ ] Routing: HA control first where it works, direct second, per SPEC §3.1
-- [ ] `control` tool: pause, resume, stop, light, speed, temperature, fan, clear_errors, skip_objects
-- [ ] Confirm gating + previews; safety clamps; per-printer rate limit
-- [ ] Fake MQTT printer for end-to-end tests
-- [ ] Live test (with the owner's OK): light toggle only
+- [x] Command payload builders (pure, snapshot tested) per model (`src/bambu/commands.ts`, `models.ts`)
+- [x] Routing: HA control first where it works, direct second, per SPEC §3.1 / §6.3
+- [x] `control` tool: pause, resume, stop, light, speed, temperature, fan, clear_errors, skip_objects
+- [x] Confirm gating + previews; safety clamps; per-printer rate limit; audit log
+- [x] Fake MQTT printer for end-to-end tests (acks, rejects, silent) + fake HA service calls
+- [x] Live test (with the owner's OK): light toggle only — passed 2026-11-28 on printer 1 via HA, mid-print, print unaffected
 
 ## Phase 4: Print pre-sliced 3MF
 - [ ] 3MF parser: plates, objects, filaments, model id, nozzle, grams, time, md5

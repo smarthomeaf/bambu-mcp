@@ -87,6 +87,10 @@ export type FakeMqttOptions = {
   /** Send the report as several deltas. */
   deltas?: boolean;
   silent?: boolean;
+  /** Never ack commands (like a printer without Developer Mode). */
+  ignoreCommands?: boolean;
+  /** Ack commands with result: fail. */
+  rejectCommands?: boolean;
 };
 
 export function fakeMqtt(opts: FakeMqttOptions = {}) {
@@ -109,8 +113,25 @@ export function fakeMqtt(opts: FakeMqttOptions = {}) {
         return c;
       },
       publish: (topic: string, payload: string) => {
-        const msg = JSON.parse(payload) as { pushing?: { command?: string } };
+        const msg = JSON.parse(payload) as Record<
+          string,
+          { command?: string; sequence_id?: string }
+        > & {
+          pushing?: { command?: string };
+        };
         published.push({ topic, payload: msg });
+        for (const [section, raw] of Object.entries(msg)) {
+          const body = raw as { command?: string; sequence_id?: string };
+          if (section === "pushing" || opts.ignoreCommands) continue;
+          send({
+            [section]: {
+              command: body.command,
+              sequence_id: body.sequence_id,
+              result: opts.rejectCommands ? "fail" : "success",
+              ...(opts.rejectCommands ? { reason: "not allowed" } : {}),
+            },
+          });
+        }
         if (msg.pushing?.command === "pushall" && !opts.silent) {
           pushalls++;
           if (opts.sparseFirst && pushalls === 1) {

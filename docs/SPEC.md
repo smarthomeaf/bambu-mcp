@@ -47,7 +47,7 @@ MCP client (Claude Code / Desktop / other)
 |---|---|---|
 | Status, temps, progress, AMS trays, HMS | HA entities | Direct MQTT `pushall` (on demand, pooled, closes after `idleTimeoutSec`). Used only when HA can't answer |
 | Pause / resume / stop, speed | Direct MQTT (needs Developer Mode). ha-bambulab creates **no** pause/resume/stop/speed entities on these printers in their current mode | Not available; say why |
-| Chamber light | HA `light.*` entity (exists; **VERIFY** it works without Developer Mode, Phase 3 light test) | Direct MQTT |
+| Chamber light | HA `light.*` entity. **Verified 2026-11-28** without Developer Mode (printer 1, cloud MQTT, mid-print: off then on, HA reflected each change within ~1 s, print unaffected) | Direct MQTT (flashing is direct only) |
 | Skip objects, AMS dry, RFID reread, gcode (temps, fans) | HA services `bambu_lab.skip_objects`, `start_filament_drying`/`stop_filament_drying`, `read_rfid`, `send_command` exist (**VERIFY** they work without Developer Mode) | Direct MQTT (needs Developer Mode) |
 | Upload file, start 3MF print | Direct FTPS + MQTT (needs Developer Mode). HA has `bambu_lab.print_project_file`, but only for a file already on the SD card | Not available; say why |
 | Camera snapshot | HA camera entity via `/api/camera_proxy` | Direct RTSPS via ffmpeg (X1/H2; needs access code + LAN liveview) |
@@ -164,14 +164,32 @@ Detailed status for one printer (or `all`).
 - `detail: brief | full` to control token size. Default brief.
 
 ### 6.3 `control`
-Act on a running or idle printer. Physical changes require `confirm: true`.
-- `pause`, `resume`, `stop` (stop is not resumable; say so in preview)
+Act on a running or idle printer. Built in Phase 3 (`src/control/`).
+- `pause`, `resume`, `stop` (stop is not resumable; the preview says so)
 - `light` (`on | off | flashing`)
 - `speed` (`silent | standard | sport | ludicrous`)
-- `temperature` (`nozzle | bed`, °C, clamped to safety limits; refuse while printing unless `force: true`)
-- `fan` (`part | aux | chamber`, 0–100)
+- `temperature` (`nozzle | bed`, °C, 0 = off; clamped to the lower of `safety` config and the model's own maximum; refused while printing unless `force: true`)
+- `fan` (`part | aux | chamber`, 0–100 %; refused for fans the model doesn't have)
 - `clear_errors`
-- `skip_objects` (object ids; get them from `print_job action:objects`)
+- `skip_objects` (object ids; checked against the current print's `printable_objects`; refuses skipping everything)
+
+**Flow.** `plan()` gathers HA state, Developer Mode, the direct target and current status, checks arguments, state and safety limits, and picks a route, without sending anything. Without `confirm: true` the tool returns that preview (effect, route, warnings) and does nothing. A blocked plan returns `isError` with the reason and fix. `execute()` runs only an unblocked plan, rate-limited to one command per second per printer, and logs every action (printer, action, effect, route, outcome; no secrets).
+
+**Confirm.** `stop`, `temperature`, `fan` and `skip_objects` always need `confirm: true`. Everything else needs it while `safety.requireConfirm` is true (the default).
+
+**Routes** (in order; `control: ha|direct|readonly` per printer narrows them):
+
+| Action | Home Assistant | Direct MQTT |
+|---|---|---|
+| light on/off | `light.turn_on/off` on the chamber light entity | `system.ledctrl` |
+| light flashing | — | `system.ledctrl` |
+| pause / resume / stop | — (ha-bambulab has no entities for these here) | `print.pause/resume/stop` |
+| speed | — | `print.print_speed` |
+| temperature / fan | `bambu_lab.send_command` (gcode) | `print.gcode_line` |
+| skip_objects | `bambu_lab.skip_objects` | `print.skip_objects` |
+| clear_errors | — | `print.clean_print_error` |
+
+Direct is refused when ha-bambulab reports Developer LAN mode off (the printer would silently ignore it); the fix says how to enable it. HA routes other than the light entity are flagged "unverified" in the preview until a live test proves them. The light entity was verified on 2026-11-28. A direct command waits up to 3 s for the printer to echo its `sequence_id`; no echo is reported, not treated as success.
 
 ### 6.4 `camera`
 - `action: snapshot` — JPEG from HA camera entity or direct RTSPS. Returns image content block plus source. Optional `save: true` writes to workspace.
