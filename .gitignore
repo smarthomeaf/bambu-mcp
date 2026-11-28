@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+bambu-mcp.yaml
+data/
+*.log
+.DS_Store

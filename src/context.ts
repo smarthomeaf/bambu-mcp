@@ -1,0 +1,13 @@
+import type { Config } from "./config/schema.js";
+import type { Logger } from "./log.js";
+import type { PrinterRegistry } from "./registry/registry.js";
+import type { Redactor } from "./safety/redact.js";
+
+/** Long-lived state shared by every MCP session. Built once at startup. */
+export type AppContext = {
+  config: Config;
+  registry: PrinterRegistry;
+  redactor: Redactor;
+  log: Logger;
+  version: string;
+};

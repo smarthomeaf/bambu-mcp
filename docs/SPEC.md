@@ -126,7 +126,7 @@ slicer:
   flattenProfiles: true
 
 workspace:
-  dir: /data/workspace          # uploads, temp files, templates
+  dir: /data/workspace          # uploads, temp files, templates; relative paths resolve next to this file
   templatesDir: /data/templates
   maxFileMB: 200
 
@@ -241,7 +241,8 @@ General:
 ## 9. Transports and deployment
 
 - `MCP_TRANSPORT=stdio` (default) or `streamable-http`.
-- HTTP mode: bind address, port, path configurable. Require a bearer token (`MCP_HTTP_TOKEN`) even on the LAN. Origin allowlist.
+- HTTP mode: bind address, port, path configurable (`http:` in the YAML; `MCP_HTTP_HOST` / `MCP_HTTP_PORT` / `MCP_HTTP_TOKEN` override). Require a bearer token (`MCP_HTTP_TOKEN`) even on the LAN; the server refuses to start without one. Origin allowlist (`http.allowedOrigins`; requests with no `Origin` header, i.e. non-browser clients, pass on the token alone) and optional Host allowlist (`http.allowedHosts`) against DNS rebinding.
+- HTTP is **stateless** (fresh MCP server per POST; shared state lives in the process). GET/DELETE on the MCP path return 405. Phase 7 notifications may need stateful sessions.
 - Docker: Node slim base, non-root user, `/data` volume for config, workspace, templates. Slicer support as a separate optional image tag (`bambu-mcp:slicer`) because Bambu Studio is heavy. ffmpeg included in the base image for camera.
 - Health endpoint `/healthz` in HTTP mode (no secrets, no printer details).
 

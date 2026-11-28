@@ -1,0 +1,53 @@
+# Copy to bambu-mcp.yaml (git-ignored) or point BAMBU_MCP_CONFIG at your copy.
+# Secrets come from the environment via ${VAR}; never paste them in here.
+# ${VAR:-default} supplies a fallback.
+
+homeAssistant:
+  url: http://homeassistant.local:8123
+  token: ${HA_TOKEN} # long-lived access token
+
+printers:
+  - id: x1c-main
+    name: "Main X1C"
+    aliases: [main, left]
+    model: x1c
+    host: 192.168.1.50 # optional; needed only for direct LAN features
+    serial: ${X1C_MAIN_SERIAL}
+    accessCode: ${X1C_MAIN_CODE} # optional; needed only for direct LAN features
+    haDeviceId: auto # or an explicit HA device id; auto = match by serial
+    control: auto # auto | direct | ha | readonly
+    defaults:
+      bedType: textured_plate
+      nozzleDiameter: 0.4
+
+  - id: x1c-two
+    name: "Second X1C"
+    aliases: [right]
+    model: x1c
+    host: 192.168.1.51
+    serial: ${X1C_TWO_SERIAL}
+    accessCode: ${X1C_TWO_CODE}
+
+direct:
+  idleTimeoutSec: 60
+  persistent: false
+
+workspace: # relative paths resolve next to this file
+  dir: ./workspace
+  templatesDir: ./templates
+  maxFileMB: 200
+
+safety:
+  maxNozzleC: 300
+  maxBedC: 110
+  requireConfirm: true
+
+# Used only when MCP_TRANSPORT=streamable-http.
+# MCP_HTTP_HOST / MCP_HTTP_PORT / MCP_HTTP_TOKEN env vars override these.
+http:
+  host: 127.0.0.1
+  port: 3000
+  path: /mcp
+  token: ${MCP_HTTP_TOKEN:-}
+  allowedOrigins: []
+  allowedHosts: []

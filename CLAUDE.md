@@ -17,7 +17,7 @@ Read these before writing code:
 
 ## Stack
 
-- TypeScript (strict), Node 20+
+- TypeScript 6 (strict), Node 22.12+ (vitest 5 needs it; Docker image uses Node 24)
 - `@modelcontextprotocol/sdk` for the server; both stdio and Streamable HTTP transports
 - `mqtt` for printer MQTT, `basic-ftp` for FTPS, `zod` for tool schemas and config validation
 - `vitest` for tests
@@ -37,16 +37,21 @@ Read these before writing code:
 
 ## Commands
 
-(Set these up in Phase 0.)
-
 ```
 npm run dev          # stdio, watch mode
-npm run dev:http     # Streamable HTTP on :3000
+npm run dev:http     # Streamable HTTP on :3000 (needs MCP_HTTP_TOKEN)
 npm test             # unit tests, no hardware
-npm run test:live    # read-only checks against real printers + HA
+npm run test:live    # read-only checks against real printers + HA (test/live/)
+npm run lint         # eslint; also format:check, typecheck
 npm run build
 docker build -t bambu-mcp .
 ```
+
+CI (`.github/workflows/ci.yml`) runs lint, format, typecheck, tests, build and a Docker build on every PR.
+
+Config: copy `bambu-mcp.example.yaml` to `bambu-mcp.yaml` (git-ignored) or set `BAMBU_MCP_CONFIG`. Relative workspace paths resolve next to the config file.
+
+Logging goes to **stderr only** (`src/log.ts`); stdout is the stdio MCP channel. ESLint bans `console`. Tool output goes through `jsonResult`/`errorResult` in `src/tools/result.ts`, which redact.
 
 ## Conventions
 

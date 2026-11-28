@@ -3,13 +3,13 @@
 Work top to bottom. Each phase should end with something usable. Ask the owner before any step that touches real hardware beyond reading.
 
 ## Phase 0: Scaffold
-- [ ] Init TS project (strict), eslint, prettier, vitest
-- [ ] MCP server skeleton with stdio and Streamable HTTP transports (`MCP_TRANSPORT`)
-- [ ] Bearer token auth + origin allowlist for HTTP mode; `/healthz`
-- [ ] Config loader: YAML + `${ENV}` expansion, zod validation, clear startup errors
-- [ ] Redaction utility (access codes, tokens, serials, RTSPS URLs) wired into logger and error formatting
-- [ ] Path guard for workspace
-- [ ] Dockerfile (non-root, `/data` volume, ffmpeg included)
+- [x] Init TS project (strict), eslint, prettier, vitest
+- [x] MCP server skeleton with stdio and Streamable HTTP transports (`MCP_TRANSPORT`)
+- [x] Bearer token auth + origin allowlist for HTTP mode; `/healthz`
+- [x] Config loader: YAML + `${ENV}` expansion, zod validation, clear startup errors
+- [x] Redaction utility (access codes, tokens, serials, RTSPS URLs) wired into logger and error formatting
+- [x] Path guard for workspace
+- [x] Dockerfile (non-root, `/data` volume, ffmpeg included) — built in CI; no Docker on the Mac
 
 ## Phase 1: Read-only, via Home Assistant
 - [ ] HA client (REST + WebSocket)
