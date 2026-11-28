@@ -4,6 +4,7 @@ import {
   LISTED_DIRS,
   withFtps,
   type FtpFactory,
+  type FtpLike,
   type RemoteFile,
 } from "../bambu/ftps.js";
 import { DirectError, type BambuMqtt, type MqttTarget } from "../bambu/mqtt.js";
@@ -346,6 +347,12 @@ export class PrinterService {
       ctx.statusError = safeErrorMessage(err, this.redactor);
     }
     return ctx;
+  }
+
+  /** Run something over FTPS on this printer (callers gate writes). */
+  async withPrinterFtps<T>(p: PrinterConfig, fn: (c: FtpLike) => Promise<T>): Promise<T> {
+    const target = await this.directTarget(p);
+    return this.wrapDirect(p, "FTPS", () => withFtps(target, fn, this.direct?.ftpFactory));
   }
 
   /** Run something on the printer's pooled direct connection. */

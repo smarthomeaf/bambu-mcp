@@ -33,6 +33,14 @@ describe("resolveInWorkspace", () => {
     },
   );
 
+  it("accepts an absolute path that names the workspace through a symlink", async () => {
+    const link = path.join(path.dirname(ws), "ws-link");
+    await symlink(ws, link);
+    await expect(
+      resolveInWorkspace(link, path.join(link, "models", "part.stl")),
+    ).resolves.toContain("part.stl");
+  });
+
   it("rejects symlinks that lead outside", async () => {
     await expect(resolveInWorkspace(ws, "escape/secret.txt")).rejects.toBeInstanceOf(
       PathGuardError,

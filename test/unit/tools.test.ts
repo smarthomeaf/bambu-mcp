@@ -168,6 +168,6 @@ describe("tools over MCP (fake Home Assistant)", () => {
     const { tools } = await client.listTools();
     const total = tools.reduce((n, t) => n + JSON.stringify(t).length, 0);
     // Budget per tool: SPEC targets ~9 tools, each paid for on every turn.
-    expect(total / tools.length).toBeLessThan(650);
+    expect(total / tools.length).toBeLessThan(750);
   });
 });

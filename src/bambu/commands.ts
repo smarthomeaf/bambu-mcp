@@ -80,3 +80,50 @@ export function assertFan(p: PrinterConfig, fan: Fan): void {
     throw new RangeError(`${p.name} (${p.model}) has no ${fan} fan`);
   }
 }
+
+export type ProjectFileOptions = {
+  plate: number;
+  remotePath: string; // "/cache/name.gcode.3mf"
+  md5: string | null;
+  amsMapping: number[];
+  useAms: boolean;
+  bedType?: string;
+  timelapse: boolean;
+  bedLeveling: boolean;
+  flowCali: boolean;
+  vibrationCali: boolean;
+  layerInspect: boolean;
+};
+
+/**
+ * Start a sliced 3MF already on the SD card (X1/P1/A1 form). The url needs
+ * three slashes (empty host). VERIFY: url pointing into /cache/ on X1 firmware.
+ * H2 needs `ams_mapping2`; add it here behind the model when we support H2.
+ */
+export function projectFile(seq: number, o: ProjectFileOptions): Payload {
+  const name = o.remotePath.split("/").pop() ?? o.remotePath;
+  return {
+    print: {
+      sequence_id: String(seq),
+      command: "project_file",
+      param: `Metadata/plate_${o.plate}.gcode`,
+      subtask_name: name,
+      file: name,
+      url: `ftp://${o.remotePath.startsWith("/") ? "" : "/"}${o.remotePath}`,
+      md5: o.md5 ?? "",
+      project_id: "0",
+      profile_id: "0",
+      task_id: "0",
+      subtask_id: "0",
+      timelapse: o.timelapse,
+      bed_type: o.bedType ?? "auto",
+      bed_leveling: o.bedLeveling,
+      bed_levelling: o.bedLeveling, // firmware has used both spellings
+      flow_cali: o.flowCali,
+      vibration_cali: o.vibrationCali,
+      layer_inspect: o.layerInspect,
+      use_ams: o.useAms,
+      ams_mapping: o.amsMapping,
+    },
+  };
+}

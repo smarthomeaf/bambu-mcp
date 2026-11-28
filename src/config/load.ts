@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
 import { parse as parseYaml, YAMLParseError } from "yaml";
 import type { z } from "zod";
@@ -38,6 +39,7 @@ export async function loadConfig(
   const ws = loaded.config.workspace;
   ws.dir = path.resolve(base, ws.dir);
   ws.templatesDir = path.resolve(base, ws.templatesDir);
+  ws.readDirs = ws.readDirs.map((d) => path.resolve(base, d.replace(/^~(?=\/|$)/, homedir())));
   return { ...loaded, path: abs };
 }
 

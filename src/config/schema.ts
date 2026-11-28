@@ -64,11 +64,14 @@ export const configSchema = z
         dir: nonEmpty.default("./workspace"),
         templatesDir: nonEmpty.default("./templates"),
         maxFileMB: z.number().positive().default(200),
+        // Extra folders the server may READ input files from (e.g. ~/Downloads). Never written to.
+        readDirs: z.array(nonEmpty).default([]),
       })
       .default({
         dir: "./workspace",
         templatesDir: "./templates",
         maxFileMB: 200,
+        readDirs: [],
       }),
     safety: z
       .object({

@@ -20,12 +20,23 @@ export async function resolveInWorkspace(workspaceDir: string, userPath: string)
 
   const root = await realpathOrSelf(path.resolve(workspaceDir));
   const target = path.resolve(root, userPath);
-  assertInside(root, target, userPath);
+  // An absolute path may name the workspace through a symlink (macOS: /var →
+  // /private/var), so the lexical check accepts either spelling of the root…
+  const lexicalRoot = path.resolve(workspaceDir);
+  if (!isInside(root, target) && !isInside(lexicalRoot, target)) {
+    throw new PathGuardError(`"${userPath}" is outside the workspace`);
+  }
 
-  // Follow symlinks on the deepest part of the path that exists today.
+  // …and the real check follows symlinks on the deepest existing part and
+  // compares against the real root. This is the one that matters.
   const real = await realpathOfExistingPrefix(target);
   assertInside(root, real, userPath);
-  return target;
+  return real;
+}
+
+function isInside(root: string, target: string): boolean {
+  const rel = path.relative(root, target);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
 
 function assertInside(root: string, target: string, shown: string): void {
@@ -57,5 +68,32 @@ async function realpathOfExistingPrefix(p: string): Promise<string> {
       rest.push(path.basename(current));
       current = parent;
     }
+  }
+}
+
+/**
+ * Resolve an input file: inside the workspace, or inside one of the read-only
+ * `readDirs`. Relative paths are taken relative to the workspace.
+ */
+export async function resolveReadable(
+  workspaceDir: string,
+  readDirs: string[],
+  userPath: string,
+): Promise<string> {
+  const expanded = userPath.replace(/^~(?=\/|$)/, process.env.HOME ?? "~");
+  try {
+    return await resolveInWorkspace(workspaceDir, expanded);
+  } catch (err) {
+    if (!path.isAbsolute(expanded)) throw err;
+    for (const dir of readDirs) {
+      try {
+        return await resolveInWorkspace(dir, expanded);
+      } catch {
+        // try the next one
+      }
+    }
+    throw new PathGuardError(
+      `"${userPath}" is outside the workspace${readDirs.length ? " and the allowed read folders" : ""}. Put the file in the workspace, or add its folder to workspace.readDirs.`,
+    );
   }
 }

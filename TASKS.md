@@ -44,15 +44,15 @@ Work top to bottom. Each phase should end with something usable. Ask the owner b
 - [x] Live test (with the owner's OK): light toggle only — passed 2026-11-28 on printer 1 via HA, mid-print, print unaffected
 
 ## Phase 4: Print pre-sliced 3MF
-- [ ] 3MF parser: plates, objects, filaments, model id, nozzle, grams, time, md5
-- [ ] `print_job inspect | objects`
-- [ ] AMS matcher (`ams match`) with claimed-slot tracking and structured missing reasons
-- [ ] Preflight (SPEC §7), including hard model/nozzle mismatch fail and optional snapshot
-- [ ] FTPS upload (basename after ensureDir; session reuse verified)
-- [ ] `project_file` builder + `print_job start | upload`
-- [ ] `printer: auto` selection with explanation
-- [ ] `files delete | download`
-- [ ] Live test (with the owner's OK): small calibration print on one X1C
+- [x] 3MF parser: plates, objects, filaments, model id, nozzle, grams, time, md5 (layout verified on a real unsliced project; sliced parts VERIFY)
+- [x] `print_job inspect | objects`
+- [x] AMS matcher (`ams match`) with claimed-slot tracking and structured missing reasons (checked on the cassette file vs both live AMS)
+- [x] Preflight (SPEC §7), including hard model/nozzle mismatch fail and optional snapshot
+- [x] FTPS upload (basename after ensureDir) — session reuse still to verify live
+- [x] `project_file` builder + `print_job start | upload` (direct, or HA print_project_file when Developer Mode is off)
+- [x] `printer: auto` selection with explanation
+- [x] `files delete | download`
+- [ ] Live test (with the owner's OK): small calibration print on one X1C — needs access codes and a sliced .gcode.3mf
 
 **Milestone:** "Print this file on whichever printer has white PLA loaded" works end to end.
 

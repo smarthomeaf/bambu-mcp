@@ -120,14 +120,18 @@ Notes:
 
 - Printers announce over SSDP on the local network. **VERIFY** port (commonly reported as UDP 2021) and the fields included (serial, model, IP, name).
 
-## 3MF structure (sliced)
+## 3MF structure
 
-- Zip archive. Useful entries:
-  - `Metadata/plate_<n>.gcode` — plate gcode (presence = sliced)
-  - `Metadata/plate_<n>.json` — objects, filament ids used on the plate
-  - `Metadata/slice_info.config` — XML: printer model id, nozzle, filaments with `tray_info_idx`, color, used grams, prediction time
-  - `Metadata/project_settings.config` — JSON: printer settings, filament profiles, embedded AMS mapping
-- Read printer model and nozzle from slice info for the preflight model check.
+Checked 2026-11-28 against an unsliced Bambu Studio 2.8 project from the owner's Downloads; sliced-only parts are **VERIFY** until a real `.gcode.3mf` is checked.
+
+- Zip archive. Entries we read:
+  - `Metadata/plate_<n>.gcode` — plate gcode (presence = sliced). We only hash it (md5 for `project_file`). **VERIFY** sliced.
+  - `Metadata/plate_<n>.json` — verified: `bbox_objects[]` (`id`, `name`; ids match ha-bambulab's `printable_objects` and are what `skip_objects` takes; a `wipe_tower` entry is not an object), `bed_type` (`textured_plate`), `nozzle_diameter`.
+  - `Metadata/slice_info.config` — XML. Unsliced: header only (verified). Sliced: one `<plate>` per plate with `<metadata key=… value=…>` for `index`, `printer_model_id` (`BL-P001` = X1C), `nozzle_diameters`, `prediction` (s), `weight` (g); `<object identify_id name skipped>`; `<filament id tray_info_idx type color used_m used_g>`. **VERIFY** sliced.
+  - `Metadata/project_settings.config` — JSON, verified: `printer_model` ("Bambu Lab X1 Carbon"), `nozzle_diameter[]`, `curr_bed_type` ("Textured PEI Plate"), `filament_type[]`, `filament_colour[]`, `filament_ids[]` (all project filaments, 1-based position = filament id).
+- Printer model: `printer_model_id` when sliced, else the `printer_model` name. Unknown model = preflight fail.
+- Upload names are sanitized to ASCII `[A-Za-z0-9._-]`, ending `.gcode.3mf`, ≤ 64 chars ("Fita_Cassete_versão final(3).3mf" → "Fita_Cassete_versao_final_3.gcode.3mf").
+- `project_file` url for a file in `/cache/`: `ftp:///cache/<name>` (**VERIFY**). ha-bambulab's `print_project_file` takes `filepath: "cache/<name>"` and `ams_mapping` as a comma string.
 
 ## HMS errors
 

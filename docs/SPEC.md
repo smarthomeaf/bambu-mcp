@@ -134,6 +134,7 @@ slicer:
 
 workspace:
   dir: /data/workspace          # uploads, temp files, templates; relative paths resolve next to this file
+  readDirs: [~/Downloads]       # optional: extra folders input files may be READ from (never written)
   templatesDir: /data/templates
   maxFileMB: 200
 
@@ -196,23 +197,26 @@ Direct is refused when ha-bambulab reports Developer LAN mode off (the printer w
 
 ### 6.5 `ams`
 - `inventory` — per tray: slot, type, color (name + hex), brand/SKU (`tray_info_idx`), remaining %, humidity, resolved slicer profile and match confidence.
-- `match` — dry run: given a sliced 3MF, map required filaments to trays per printer. Reports missing with reasons: `no_loaded_match | color_mismatch | exhausted | no_sku`.
+- `match` — dry run: given a 3MF (and `plate`), map its filaments to trays per printer. Tiers: same Bambu filament id + color, then same material + color (perceptual distance ≤ 40), then same material + same color *name* (accepted, preflight warns). Never claims a tray twice. Missing reasons: `no_loaded_match | color_mismatch | exhausted | no_sku`. Phase 4.
 - `dry` — start/stop drying on heated AMS units (`confirm: true`). X1C with standard AMS may not support this; capability check.
 - `reread_rfid` — one slot (`confirm: true`, idle only; can move filament).
 
 ### 6.6 `print_job`
-The main print path. Input is a `.gcode.3mf` (GUI-sliced recommended).
-- `inspect` — plates, objects with ids, filaments required, estimated time and grams, target printer model, bed type embedded in the file.
+The main print path. Input is a `.gcode.3mf` (GUI-sliced recommended), from the workspace or a `readDirs` folder. Built in Phase 4 (`src/threemf`, `src/ams/match.ts`, `src/safety/preflight.ts`, `src/print/job.ts`).
+- `inspect` — plates, sliced or not, objects, filaments (type, color, Bambu id, grams), estimated time and grams, printer model, nozzle, bed type.
 - `objects` — object ids for a plate (for `skip_objects`).
-- `preflight` — run every check without printing (see §7). Returns pass/warn/fail list.
-- `start` — preflight, upload via FTPS, send `project_file`. Params: `file`, `printer` (name or `auto`), `plate`, `ams: auto | [slots]`, `bedLeveling`, `flowCali`, `vibrationCali`, `timelapse`. Requires `confirm: true`. Without confirm, returns the full preview: which printer, which AMS slots, calibration flags, estimated time.
-- `upload` — upload only, no print.
+- `preflight` — every check without printing (see §7). `snapshot: true` attaches a camera frame.
+- `start` — re-runs the plan with fresh state, then upload via FTPS (`/cache/<sanitized name>`) and start. Without `confirm: true`: the full preview (printer and why, AMS trays, calibration, estimate, checklist, route). Any failing check blocks it.
+- `upload` — upload only (confirm-gated), no print.
+- Params: `file`, `printer` (name or `auto`), `plate`, `ams` (`auto` | `none` | `[trayIndex per filament]`), `calibrate` (`full` | `bed_leveling` | `none`), `timelapse`, `ignoreHms`, `snapshot`, `confirm`.
+- **Start route:** direct `project_file` over MQTT when Developer Mode is on (or unknown); otherwise Home Assistant `bambu_lab.print_project_file` (flagged unverified). Upload always needs the access code (FTPS).
+- **`printer: auto`:** plans every printer; keeps those whose checks all pass; ties go to the most remaining filament across the assigned trays. Returns the choice, why, and each other printer's reason.
 
 ### 6.7 `files`
 Printer SD card.
 - `list` — grouped by root, `cache/`, `timelapse/` (optional `dir`: root | cache | timelapse | logs). Phase 2.
-- `delete` — `confirm: true`; only within allowed dirs; reject `..`.
-- `download` — pull a file (e.g. timelapse) into the workspace.
+- `delete` — `confirm: true`; only `/cache/` and `/timelapse/`, one plain file name, no traversal. Phase 4.
+- `download` — pull a file from `/cache/`, `/timelapse/` or `/logs/` into `workspace/downloads/<printer>/<dir>/`. Phase 4.
 
 ### 6.8 `slice` (optional module, off unless `slicer.enabled`)
 - `slice` — STL or unsliced 3MF to `.gcode.3mf` via Bambu Studio CLI. Params: `template` or explicit profiles, `printer` (to get model, nozzle, and live AMS filament), `orient`, `arrange`, `copies`, `plate`.
@@ -239,12 +243,12 @@ Recommendation: use `manifold-3d` (WASM) for robust mesh ops and manifold checks
 
 Preflight runs before every `print_job start` and returns a checklist:
 
-1. Printer is idle and not in error; no unacknowledged HMS errors.
+1. Printer is online, idle/finished/failed (not busy), no print error. Fatal/serious HMS errors fail unless `ignoreHms: true`; others warn.
 2. File is sliced (has `Metadata/plate_N.gcode`) and the embedded printer model matches the target printer. **Hard fail on mismatch.** Wrong-model gcode can crash the nozzle into the bed.
 3. Nozzle diameter in file matches printer config.
-4. Bed type in file matches the printer's configured plate, or warn.
+4. Bed type in file matches the printer's configured plate (`defaults.bedType`), or warn.
 5. AMS mapping resolves for every required filament; no slot claimed twice.
-6. Enough filament remaining per slot, when the AMS reports it (warn only; RFID estimates are rough).
+6. Enough filament remaining per slot, when the AMS reports it (warn only; RFID % is of a 1 kg spool, rough). Similar-but-not-exact colors warn.
 7. File size under limit; filename sanitized to plain ASCII ending `.gcode.3mf`.
 8. Optional: attach a fresh camera snapshot to the preview so the human can confirm the bed is clear. The server cannot know the bed is clear; the human confirms.
 

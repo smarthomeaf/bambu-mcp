@@ -170,6 +170,7 @@ export function fakeMqtt(opts: FakeMqttOptions = {}) {
 
 export function fakeFtp(opts: { rejectAuth?: boolean } = {}) {
   const calls: string[] = [];
+  const uploaded: { src: string; to: string }[] = [];
   const at = new Date("2026-11-27T20:00:00Z");
   const fi = (name: string, size: number, dir = false) =>
     Object.assign(Object.create(null), {
@@ -201,7 +202,29 @@ export function fakeFtp(opts: { rejectAuth?: boolean } = {}) {
       if (!entries) throw Object.assign(new Error("550 No such directory"), { code: 550 });
       return entries;
     },
+    cd: async (dir: string) => {
+      calls.push(`cd:${dir}`);
+      return {} as never;
+    },
+    ensureDir: async (dir: string) => {
+      calls.push(`ensureDir:${dir}`);
+    },
+    uploadFrom: async (src: unknown, to: string) => {
+      calls.push(`upload:${to}`);
+      uploaded.push({ src: String(src), to });
+      return {} as never;
+    },
+    remove: async (path: string) => {
+      calls.push(`remove:${path}`);
+      return {} as never;
+    },
+    downloadTo: async (dest: unknown, from: string) => {
+      calls.push(`download:${from}`);
+      const { writeFile } = await import("node:fs/promises");
+      await writeFile(String(dest), "video");
+      return {} as never;
+    },
     close: () => calls.push("close"),
   });
-  return { factory, calls };
+  return { factory, calls, uploaded };
 }

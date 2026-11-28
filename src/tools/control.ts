@@ -9,7 +9,7 @@ export function registerControlTool(server: McpServer, ctx: AppContext): void {
     "control",
     {
       description:
-        "Act on a printer. Without confirm:true: preview only. Show it, get the user's OK, then confirm. stop can't be undone.",
+        "Act on a printer. Without confirm:true it only previews; show the user and get their OK. stop can't be undone.",
       inputSchema: {
         printer: z.string().describe("id, name or alias"),
         action: z.enum(CONTROL_ACTIONS),

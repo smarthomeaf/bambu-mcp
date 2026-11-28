@@ -36,6 +36,7 @@ workspace: # relative paths resolve next to this file
   dir: ./workspace
   templatesDir: ./templates
   maxFileMB: 200
+  readDirs: [] # e.g. [~/Downloads]: extra folders .3mf files may be read from
 
 safety:
   maxNozzleC: 300

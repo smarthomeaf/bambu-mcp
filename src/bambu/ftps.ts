@@ -2,8 +2,9 @@
  * Printer SD card over implicit FTPS (port 990, user `bblp`, password = access code).
  *
  * The printer's FTPS server requires TLS session reuse between the control
- * and data channels; basic-ftp's implicit mode does that. Phase 2 lists only.
- * Upload / delete / download arrive in Phase 4 with path guards and confirm gating.
+ * and data channels; basic-ftp's implicit mode does that.
+ * Writes are only reachable through confirm-gated tools; remote paths are
+ * checked by `assertRemotePath` (allowed dirs, no traversal).
  */
 import { Client, FileType, type FileInfo } from "basic-ftp";
 import { DirectError, type MqttTarget } from "./mqtt.js";
@@ -16,7 +17,10 @@ export type RemoteFile = {
   modifiedAt: string | null;
 };
 
-export type FtpLike = Pick<Client, "access" | "list" | "close">;
+export type FtpLike = Pick<
+  Client,
+  "access" | "list" | "close" | "ensureDir" | "uploadFrom" | "remove" | "downloadTo" | "cd"
+>;
 export type FtpFactory = () => FtpLike;
 
 /** Directories we show; anything else at the root is listed under "root". */
@@ -83,4 +87,42 @@ function classifyFtp(err: unknown, host: string): DirectError {
     return new DirectError(`Timed out reaching ${host}:990`, "timeout");
   }
   return new DirectError(`FTPS error talking to ${host}: ${e.message ?? "unknown"}`, "protocol");
+}
+
+/** Remote dirs we may write to or delete from. */
+export const WRITABLE_DIRS = ["cache", "timelapse"] as const;
+
+export class RemotePathError extends Error {
+  override name = "RemotePathError";
+}
+
+/** `/cache/a.gcode.3mf` style paths only: an allowed dir, one plain file name, no traversal. */
+export function assertRemotePath(
+  path: string,
+  dirs: readonly string[] = WRITABLE_DIRS,
+): { dir: string; name: string } {
+  const m = /^\/?([A-Za-z0-9_-]+)\/([^/\\]+)$/.exec(path.trim());
+  if (!m?.[1] || !m[2] || m[2] === "." || m[2] === ".." || m[2].includes("\0")) {
+    throw new RemotePathError(`"${path}" isn't a file path like /cache/name.gcode.3mf`);
+  }
+  if (!dirs.includes(m[1]))
+    throw new RemotePathError(`Only ${dirs.map((d) => `/${d}/`).join(", ")} are allowed`);
+  return { dir: m[1], name: m[2] };
+}
+
+/**
+ * Upload into /<dir>/ by basename after ensureDir (avoids the cache/cache/
+ * double-path bug some clients hit). Returns the remote path.
+ */
+export async function uploadFile(
+  c: FtpLike,
+  localPath: string,
+  remoteName: string,
+  dir = "cache",
+): Promise<string> {
+  assertRemotePath(`/${dir}/${remoteName}`);
+  await c.cd("/");
+  await c.ensureDir(`/${dir}`);
+  await c.uploadFrom(localPath, remoteName);
+  return `/${dir}/${remoteName}`;
 }
