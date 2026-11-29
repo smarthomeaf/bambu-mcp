@@ -29,3 +29,10 @@ jobs:
         run: |
           test "$(docker run --rm --entrypoint id bambu-mcp:ci -u)" != "0"
           docker run --rm --entrypoint ffmpeg bambu-mcp:ci -version | head -1
+      - name: manifold-3d WASM loads in the image
+        run: |
+          docker run --rm --entrypoint node -w /app bambu-mcp:ci --input-type=module -e "const m = await import('manifold-3d'); const w = await m.default(); w.setup(); const v = w.Manifold.cube(10).volume(); if (v !== 1000) throw new Error('bad volume ' + v); console.log('manifold ok', v)"
+      - name: Image size
+        run: |
+          docker image inspect bambu-mcp:ci --format '{{.Size}}' | awk '{printf "image size: %.0f MB\n", $1/1048576}'
+          du -sh node_modules/manifold-3d 2>/dev/null || true

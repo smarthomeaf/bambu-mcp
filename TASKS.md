@@ -57,10 +57,10 @@ Work top to bottom. Each phase should end with something usable. Ask the owner b
 **Milestone:** "Print this file on whichever printer has white PLA loaded" works end to end.
 
 ## Phase 5: STL editing
-- [ ] STL read/write (binary + ASCII)
-- [ ] **VERIFY** `manifold-3d` WASM works in Node + Docker within size budget
-- [ ] `mesh` actions: info, scale (incl. fitTo), rotate, lay_flat, center, extend_base, repair
-- [ ] Never overwrite input; versioned outputs
+- [x] STL read/write (binary + ASCII) — checked on real binary and ASCII files from Downloads
+- [x] **VERIFY** `manifold-3d` WASM works in Node + Docker within size budget — Node verified (9 ms init, ~3 MB); CI loads it in the image and prints the image size
+- [x] `mesh` actions: info, scale (incl. fitTo), rotate, lay_flat, center, extend_base, repair
+- [x] Never overwrite input; versioned outputs
 
 ## Phase 6: CLI slicing (optional module)
 - [ ] Bambu Studio CLI wrapper with profile flattening

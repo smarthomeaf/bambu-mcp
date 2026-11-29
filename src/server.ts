@@ -6,6 +6,7 @@ import { registerAmsTool } from "./tools/ams.js";
 import { registerCameraTool } from "./tools/camera.js";
 import { registerControlTool } from "./tools/control.js";
 import { registerFilesTool } from "./tools/files.js";
+import { registerMeshTool } from "./tools/mesh.js";
 import { registerPrintJobTool } from "./tools/print_job.js";
 import { registerPrintersTool } from "./tools/printers.js";
 import { registerStatusTool } from "./tools/status.js";
@@ -29,6 +30,7 @@ export function createMcpServer(ctx: AppContext): McpServer {
   registerFilesTool(server, ctx);
   registerControlTool(server, ctx);
   registerPrintJobTool(server, ctx);
+  registerMeshTool(server, ctx);
   registerResources(server, ctx);
   registerPrompts(server, ctx);
   return server;

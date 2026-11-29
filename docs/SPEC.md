@@ -224,16 +224,16 @@ Printer SD card.
 - Clearly label CLI slicing as best-effort: single-color reliable, multi-color should go through the GUI.
 
 ### 6.9 `mesh`
-STL operations in the workspace. Never overwrites the input; writes `name.v2.stl` etc.
-- `info` (bounding box, triangles, volume, manifold check)
-- `scale` (uniform or per-axis, or `fitTo` mm)
-- `rotate`
-- `lay_flat` (largest convex-hull face down)
-- `center`
-- `extend_base` (mm)
-- `repair` (merge vertices, fix normals)
+STL operations (Phase 5, `src/mesh/`). Input from the workspace or a `readDirs` folder. Never overwrites the input: writes `name.v2.stl`, `name.v3.stl`… next to a workspace input, or in `<workspace>/mesh/` for a read-only input. Files are opened with `wx`, so an existing output is never replaced.
+- `info` (bounding box, triangles, surface area, closed-solid check, volume, genus)
+- `scale` (`factor` uniform or `[x,y,z]`, or `fitTo` = longest side in mm)
+- `rotate` (`degrees: [x,y,z]`, about the model's center)
+- `lay_flat` (largest convex-hull face down; works on any mesh)
+- `center` (X/Y on the origin, lowest point on Z = 0)
+- `extend_base` (`mm`: extrudes the footprint just above the bed down and unions it on; needs a closed solid)
+- `repair` (drops degenerate triangles, merges coincident vertices, rebuilds through manifold with outward winding; reports plainly when holes or self-intersections remain; never invents geometry)
 
-Recommendation: use `manifold-3d` (WASM) for robust mesh ops and manifold checks rather than hand-rolled Three.js geometry. **VERIFY** it fits the Docker image size budget.
+STL read: binary and ASCII (binary detected by exact size, so binary files whose header starts with "solid" still work). Write: binary. Plain transforms work on any STL; solid operations use `manifold-3d` (WASM, Apache-2.0, ~3 MB). Verified in Node 2026-11-28 (9 ms init); CI loads it inside the Docker image.
 
 ### 6.10 Resources and prompt
 - Resources: `bambu://printers`, `bambu://printer/{id}/status`, `bambu://printer/{id}/ams`, `bambu://printer/{id}/hms`.

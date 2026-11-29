@@ -93,6 +93,7 @@ describe("HTTP transport", () => {
       "camera",
       "control",
       "files",
+      "mesh",
       "print_job",
       "printers",
       "status",
