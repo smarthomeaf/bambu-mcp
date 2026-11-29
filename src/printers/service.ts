@@ -109,6 +109,12 @@ export class PrinterService {
     );
   }
 
+  /** Home Assistant only, never a direct connection (for the event tracker). */
+  async haStatus(p: PrinterConfig): Promise<PrinterStatus> {
+    const { ha, map } = await this.haMap(p);
+    return normalizeStatus(p, map, (id) => ha.getState(id));
+  }
+
   async ams(p: PrinterConfig): Promise<AmsInventory> {
     return this.haThenDirect(
       p,

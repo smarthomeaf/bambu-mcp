@@ -12,17 +12,30 @@ import {
   type JobDeps,
   type JobPlan,
 } from "../print/job.js";
+import { jobOptions, PrintQueue } from "../print/queue.js";
 import { errorResult, jsonResult } from "./result.js";
 
 export function registerPrintJobTool(server: McpServer, ctx: AppContext): void {
+  const queue = new PrintQueue(ctx.config);
   server.registerTool(
     "print_job",
     {
       description:
-        "Print a sliced .gcode.3mf. inspect/objects/preflight are read-only. start/upload without confirm:true return a preview. printer may be 'auto'.",
+        "Print a sliced .gcode.3mf. inspect/objects/preflight are read-only. start/upload without confirm:true return a preview. printer may be 'auto'. queue_add/queue/queue_remove(id); queue_next picks a job for a free printer (never starts it).",
       inputSchema: {
-        action: z.enum(["inspect", "objects", "preflight", "start", "upload"]),
-        file: z.string(),
+        action: z.enum([
+          "inspect",
+          "objects",
+          "preflight",
+          "start",
+          "upload",
+          "queue_add",
+          "queue",
+          "queue_remove",
+          "queue_next",
+        ]),
+        file: z.string().optional(),
+        id: z.string().optional(),
         printer: z.string().optional(),
         plate: z.number().int().min(1).max(99).default(1),
         ams: z
@@ -46,19 +59,55 @@ export function registerPrintJobTool(server: McpServer, ctx: AppContext): void {
           log: ctx.log,
           redactor: ctx.redactor,
         };
-        const file = await loadJobFile(ctx.config, args.file);
-        const full = args.calibrate === "full";
-        const opts = {
+        const auto_ = !args.printer || args.printer.trim().toLowerCase() === "auto";
+        const jobArgs = {
           plate: args.plate,
-          ams: args.ams === "none" ? ("auto" as const) : args.ams,
-          useAms: args.ams !== "none",
-          bedLeveling: args.calibrate !== "none",
-          flowCali: full,
-          vibrationCali: full,
-          layerInspect: full,
+          ams: args.ams,
+          calibrate: args.calibrate,
           timelapse: args.timelapse,
-          ignoreHms: args.ignoreHms,
         };
+
+        if (args.action === "queue") return jsonResult({ jobs: await queue.list() }, ctx.redactor);
+        if (args.action === "queue_remove") {
+          if (!args.id) throw new Error("queue_remove needs id");
+          return jsonResult({ done: true, removed: await queue.remove(args.id) }, ctx.redactor);
+        }
+        if (args.action === "queue_next") {
+          const only = auto_ ? undefined : ctx.registry.get(args.printer ?? "").id;
+          const r = await queue.next(deps, only);
+          if (!r.job) {
+            return jsonResult(
+              {
+                job: null,
+                why: "No queued job passes preflight on a free printer",
+                skipped: r.skipped,
+              },
+              ctx.redactor,
+            );
+          }
+          return jsonResult(
+            {
+              job: r.job.id,
+              chosenBecause: r.why,
+              ...viewPlan(r.plan),
+              next: `Nothing was sent. To print it: print_job start file:"${r.job.file}" printer:${r.plan.printer} with the same options; show the preview and get the user's OK first.`,
+            },
+            ctx.redactor,
+          );
+        }
+
+        if (!args.file) throw new Error(`${args.action} needs file`);
+        if (args.action === "queue_add") {
+          const pinned = auto_ ? undefined : ctx.registry.get(args.printer ?? "").id;
+          const entry = await queue.add(args.file, pinned, jobArgs);
+          return jsonResult(
+            { done: true, queued: entry, position: (await queue.list()).length },
+            ctx.redactor,
+          );
+        }
+
+        const file = await loadJobFile(ctx.config, args.file);
+        const opts = { ...jobOptions(jobArgs), ignoreHms: args.ignoreHms };
 
         if (args.action === "inspect") return jsonResult(describeFile(file), ctx.redactor);
         if (args.action === "objects") {
@@ -70,7 +119,7 @@ export function registerPrintJobTool(server: McpServer, ctx: AppContext): void {
         // Pick the printer.
         let auto: Awaited<ReturnType<typeof choosePrinter>> | undefined;
         let plan: JobPlan;
-        if (!args.printer || args.printer.trim().toLowerCase() === "auto") {
+        if (auto_) {
           auto = await choosePrinter(deps, file, opts);
           if (!auto.chosen) {
             return {
@@ -83,7 +132,7 @@ export function registerPrintJobTool(server: McpServer, ctx: AppContext): void {
           }
           plan = auto.chosen;
         } else {
-          plan = await planJob(deps, ctx.registry.get(args.printer), file, opts);
+          plan = await planJob(deps, ctx.registry.get(args.printer ?? ""), file, opts);
         }
         const p = ctx.registry.get(plan.printer);
         const choice = auto ? { chosenBecause: auto.why, candidates: auto.candidates } : {};
@@ -136,7 +185,12 @@ export function registerPrintJobTool(server: McpServer, ctx: AppContext): void {
             ),
           );
         }
-        return jsonResult({ ...choice, ...(await startJob(deps, p, file, opts)) }, ctx.redactor);
+        const started = await startJob(deps, p, file, opts);
+        const dequeued = started.done ? await queue.started(file.path, p.id) : null;
+        return jsonResult(
+          { ...choice, ...started, dequeued: dequeued?.id ?? undefined },
+          ctx.redactor,
+        );
       } catch (err) {
         return errorResult(err, ctx.redactor);
       }

@@ -42,6 +42,7 @@ export class HaClient {
   private subscribedIds = "";
   private snapshot?: Promise<void>;
   private resolveSnapshot?: () => void;
+  private listeners = new Set<() => void>();
 
   constructor(private opts: HaClientOptions) {
     this.socket =
@@ -73,6 +74,12 @@ export class HaClient {
     }
     await this.ensureSubscription(this.discovery);
     return this.discovery;
+  }
+
+  /** Called after every batch of state changes (used by the event tracker). */
+  onUpdate(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
   }
 
   getState(entityId: string | undefined): HaState | undefined {
@@ -188,6 +195,13 @@ export class HaClient {
     }
     for (const id of e.r ?? []) this.states.delete(id);
     this.resolveSnapshot?.();
+    for (const fn of this.listeners) {
+      try {
+        fn();
+      } catch {
+        // a listener must never break state handling
+      }
+    }
   }
 }
 

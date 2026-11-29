@@ -66,12 +66,13 @@ Work top to bottom. Each phase should end with something usable. Ask the owner b
 - [x] Bambu Studio CLI wrapper with profile flattening (verified on 2.08.02 / macOS: without it the start gcode is lost)
 - [x] Templates: list / save / inspect
 - [x] Live AMS filament auto-selection for single-color slices
-- [x] `slicer` Docker image variant (`--target slicer`; headless run is **VERIFY** in the slicer-image CI job)
+- [x] `slicer` Docker image variant (`--target slicer`; headless run verified in CI, 543 MB)
 - [x] Clearly label multi-color as GUI-only
 
 ## Phase 7: Nice to have
-- [ ] HA WebSocket subscriptions for "notify when done" / failure alerts
-- [ ] Timelapse download and listing
-- [ ] Print queue across both printers
-- [ ] H2-series payload support (if the owner ever adds one)
+- [x] HA WebSocket subscriptions for "notify when done" / failure alerts: `status events` / `status wait`, pull-based (MCP clients can't take pushes mid-chat; phone alerts stay with HA)
+- [x] Timelapse download and listing: already covered by `files list dir:timelapse` / `files download` (Phase 4)
+- [x] Print queue across both printers: `print_job queue_add/queue/queue_remove/queue_next`; suggests, never starts
+- [ ] H2-series payload support (if the owner ever adds one); skipped, no H2 to test against
+- [ ] Live check: see a real `finished` event and `wait` return during a print
 - [x] Publish: MIT, public repo with personal details scrubbed from history

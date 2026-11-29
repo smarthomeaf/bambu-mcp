@@ -164,6 +164,9 @@ List printers and their state at a glance.
 Detailed status for one printer (or `all`).
 - Fields: state, job name, progress %, layer x/y, time remaining, nozzle/bed/chamber temps and targets, fan speeds, speed mode, light, AMS summary, HMS errors with readable descriptions, data source (ha | direct) and timestamp.
 - `detail: brief | full` to control token size. Default brief.
+- `action: events` (Phase 7, `src/events/tracker.ts`): what happened since seq `since`. Event kinds: started, paused, resumed, finished, failed, offline, online, and new non-info HMS errors. Returns up to 20 events plus a `cursor` to pass back as `since`. The tracker diffs HA's live state (HA-only reads, never a direct connection). The first look at each printer is a baseline, not an event. Events live in memory (last 200) and are lost on restart.
+- `action: wait`: one printer; blocks until its print finishes, fails, pauses, goes offline or raises an HMS error, or until `timeoutSec` (default 50, max 300). Keep it under the client's tool timeout (about 60 s on Claude Desktop). Returns at once if the printer isn't printing.
+- Why pull instead of push: MCP clients don't surface server-initiated messages mid-conversation, and the HTTP transport is stateless. Phone alerts are Home Assistant's job.
 
 ### 6.3 `control`
 Act on a running or idle printer. Built in Phase 3 (`src/control/`).
@@ -211,6 +214,7 @@ The main print path. Input is a `.gcode.3mf` (GUI-sliced recommended), from the 
 - `upload` — upload only (confirm-gated), no print.
 - Params: `file`, `printer` (name or `auto`), `plate`, `ams` (`auto` | `none` | `[trayIndex per filament]`), `calibrate` (`full` | `bed_leveling` | `none`), `timelapse`, `ignoreHms`, `snapshot`, `confirm`.
 - **Start route:** direct `project_file` over MQTT when Developer Mode is on (or unknown); otherwise Home Assistant `bambu_lab.print_project_file` (flagged unverified). Upload always needs the access code (FTPS).
+- **Queue** (Phase 7, `src/print/queue.ts`): `queue_add` (`file` must be sliced; `printer` pins it, else any; the job's `plate`/`ams`/`calibrate`/`timelapse` are stored), `queue` (list), `queue_remove` (`id`), `queue_next` (optional `printer`). `queue_next` walks jobs FIFO and returns the first one whose preflight passes on a free printer: the plan, why, and the `start` call to make. It never uploads or starts. A successful `start` of a queued file removes that job. Stored in `<workspace>/queue.json` (atomic writes, max 100 jobs).
 - **`printer: auto`:** plans every printer; keeps those whose checks all pass; ties go to the most remaining filament across the assigned trays. Returns the choice, why, and each other printer's reason.
 
 ### 6.7 `files`
@@ -320,7 +324,7 @@ The owner's hardware: printer 1 has one **AMS 2 Pro** (heated, so drying is poss
 
 - `MCP_TRANSPORT=stdio` (default) or `streamable-http`.
 - HTTP mode: bind address, port, path configurable (`http:` in the YAML; `MCP_HTTP_HOST` / `MCP_HTTP_PORT` / `MCP_HTTP_TOKEN` override). Require a bearer token (`MCP_HTTP_TOKEN`) even on the LAN; the server refuses to start without one. Origin allowlist (`http.allowedOrigins`; requests with no `Origin` header, i.e. non-browser clients, pass on the token alone) and optional Host allowlist (`http.allowedHosts`) against DNS rebinding.
-- HTTP is **stateless** (fresh MCP server per POST; shared state lives in the process). GET/DELETE on the MCP path return 405. Phase 7 notifications may need stateful sessions.
+- HTTP is **stateless** (fresh MCP server per POST; shared state lives in the process). GET/DELETE on the MCP path return 405. Phase 7 chose pull-based events (`status events` / `wait`), so no stateful sessions are needed.
 - Docker: Node slim base, non-root user, `/data` volume for config, workspace, templates. Slicer support as a separate optional image (`docker build --target slicer -t bambu-mcp:slicer .`) because Bambu Studio is heavy (x86-64 only). ffmpeg included in the base image for camera.
 - Health endpoint `/healthz` in HTTP mode (no secrets, no printer details).
 
@@ -342,6 +346,8 @@ src/
     models.ts              # per-model quirks and limits
   threemf/                 # parse plates, objects, filaments, md5, model id
   ams/                     # inventory normalize, matcher
+  events/                  # print event log from HA state (status events / wait)
+  print/                   # job planning, start, queue
   slice/                   # optional bambu studio cli wrapper, profile flattener, templates
   mesh/                    # stl io + manifold ops
   tools/                   # one file per MCP tool, thin; call into modules above
