@@ -13,6 +13,7 @@ import { Redactor, safeErrorMessage } from "./safety/redact.js";
 import { startHttp } from "./transport/http.js";
 import { startStdio } from "./transport/stdio.js";
 import { Slicer } from "./slice/slice.js";
+import { EventTracker } from "./events/tracker.js";
 
 const TRANSPORTS = ["stdio", "streamable-http"] as const;
 type Transport = (typeof TRANSPORTS)[number];
@@ -59,6 +60,13 @@ async function main(): Promise<void> {
       limiter: new RateLimiter(1000),
       slicer,
     };
+    if (ha) {
+      // HA-only reads: the tracker must never open a direct printer connection.
+      const service = ctx.printers;
+      const events = new EventTracker(registry, { status: (p) => service.haStatus(p) }, log);
+      ha.onUpdate(() => events.notify());
+      ctx.events = events;
+    }
     if (!ha)
       log.warn(
         "homeAssistant is not configured; status tools will say so until Phase 2 adds direct status",

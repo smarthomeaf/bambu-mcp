@@ -14,6 +14,7 @@ import {
   startJob,
   type JobDeps,
 } from "../../src/print/job.js";
+import { PrintQueue } from "../../src/print/queue.js";
 import { PrinterService } from "../../src/printers/service.js";
 import { PrinterRegistry } from "../../src/registry/registry.js";
 import { fakeWebSocket, type FakeHaOptions } from "../fixtures/fake-ha.js";
@@ -286,6 +287,58 @@ describe("startJob", () => {
     expect(
       s.mqtt.published.filter((m) => !(m.payload as { pushing?: unknown }).pushing),
     ).toHaveLength(0);
+    await s.cleanup();
+  });
+});
+
+describe("PrintQueue", () => {
+  const job = { plate: 1, ams: "auto" as const, calibrate: "full" as const, timelapse: false };
+
+  it("queues sliced files only, lists FIFO, removes by id, persists", async () => {
+    const s = await setup();
+    const q = new PrintQueue(s.config);
+    await writeFile(path.join(s.config.workspace.dir, "raw.3mf"), make3mf({ sliced: false }));
+    await expect(q.add("raw.3mf", undefined, job)).rejects.toThrow(/Only sliced/);
+    await expect(q.add("part.gcode.3mf", undefined, { ...job, plate: 3 })).rejects.toThrow(
+      /Plate 3/,
+    );
+    const a = await q.add("part.gcode.3mf", undefined, job);
+    const b = await q.add("part.gcode.3mf", "x1c-two", job);
+    expect((await new PrintQueue(s.config).list()).map((j) => j.id)).toEqual([a.id, b.id]);
+    await q.remove(a.id);
+    expect((await q.list()).map((j) => j.id)).toEqual([b.id]);
+    await expect(q.remove("nope")).rejects.toThrow(/No queued job/);
+    await s.cleanup();
+  });
+
+  it("next picks the first job that passes on a free printer, never starting it", async () => {
+    const s = await setup();
+    const q = new PrintQueue(s.config);
+    const pinned = await q.add("part.gcode.3mf", "x1c-two", job); // printer two is busy
+    const any = await q.add("part.gcode.3mf", undefined, job);
+    const r = await q.next(s.deps);
+    expect(r.job?.id).toBe(any.id);
+    if (r.job) expect(r.plan.printer).toBe("x1c-main");
+    const only = await q.next(s.deps, "x1c-two");
+    expect(only.job).toBeNull();
+    if (!only.job) expect(only.skipped.map((x) => x.id)).toContain(pinned.id);
+    // Nothing uploaded or started.
+    expect(s.ftp.uploaded).toHaveLength(0);
+    expect(
+      s.mqtt.published.filter((m) => JSON.stringify(m.payload).includes("project_file")),
+    ).toHaveLength(0);
+    await s.cleanup();
+  });
+
+  it("drops the matching job after a start", async () => {
+    const s = await setup();
+    const q = new PrintQueue(s.config);
+    const pinned = await q.add("part.gcode.3mf", "x1c-two", job);
+    const any = await q.add("part.gcode.3mf", undefined, job);
+    const abs = (await loadJobFile(s.config, "part.gcode.3mf")).path;
+    expect((await q.started(abs, "x1c-main"))?.id).toBe(any.id); // pinned one is for two
+    expect((await q.list()).map((j) => j.id)).toEqual([pinned.id]);
+    expect(await q.started(abs, "x1c-main")).toBeNull();
     await s.cleanup();
   });
 });

@@ -11,7 +11,8 @@ Rules:
 5. Prefer files sliced in Bambu Studio's GUI (\`.gcode.3mf\`). The file's printer model and nozzle must match the target printer. If the \`slice\` tool is available, it handles single-color STLs; tell the user which preset, filament and tray it used, then preflight the result like any other file.
 6. Picking a printer: idle, no HMS errors, matching nozzle and plate, and the needed filament loaded. Say which printer you chose and why.
 7. If a capability is missing (no Developer Mode, Home Assistant down), say what's missing and the fix the tool gives. Don't work around safety checks.
-8. Refer to printers by name. Never repeat access codes, tokens or serial numbers.`;
+8. To watch a print, use \`status action:wait\` (it returns when the print ends or needs attention) or \`status action:events\`. The print queue only suggests the next job; starting it is still rule 4.
+9. Refer to printers by name. Never repeat access codes, tokens or serial numbers.`;
 
 export function registerPrompts(server: McpServer, _ctx: AppContext): void {
   server.registerPrompt(

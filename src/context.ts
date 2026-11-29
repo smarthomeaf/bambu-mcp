@@ -6,6 +6,7 @@ import type { PrinterService } from "./printers/service.js";
 import type { PrinterRegistry } from "./registry/registry.js";
 import type { Redactor } from "./safety/redact.js";
 import type { Slicer } from "./slice/slice.js";
+import type { EventTracker } from "./events/tracker.js";
 
 /** Long-lived state shared by every MCP session. Built once at startup. */
 export type AppContext = {
@@ -19,4 +20,6 @@ export type AppContext = {
   limiter: RateLimiter;
   /** Present only when slicer.enabled. */
   slicer?: Slicer;
+  /** Present when Home Assistant is configured. */
+  events?: EventTracker;
 };

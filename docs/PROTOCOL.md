@@ -153,4 +153,4 @@ Checked 2026-11-28 with Bambu Studio 02.08.02.61 on macOS (`/Applications/BambuS
 - Speed: ~0.5–2 s for small parts on an M-series Mac. Startup cost dominates.
 - CLI output passes our own `print_job preflight` (model, nozzle, bed, AMS match by SKU + color).
 - Multi-color: STL slicing is single filament by design. A multi-color 3MF project slices, but we warn and suggest checking it in the GUI.
-- Linux: release assets are x86-64 AppImages (`BambuStudio_ubu22-…AppImage`, `…ubu24…`, ~190 MB). The `slicer` Docker target extracts the ubu22 one to `/opt/bambustudio` (no FUSE). Whether it runs headless without a display is **VERIFY** (CI smoke test: `.github/workflows/slicer-image.yml`).
+- Linux: release assets are x86-64 AppImages (`BambuStudio_ubu22-…AppImage`, `…ubu24…`, ~190 MB). The `slicer` Docker target extracts the ubu22 one to `/opt/bambustudio` (no FUSE). Runs headless with no display: verified 2026-11-29 in CI (`.github/workflows/slicer-image.yml`). 02.09.02.62 sliced a 20 mm cube for the X1C as the `node` user, with the same 3.96 g as the macOS 2.08 build. The image is 543 MB. The extracted `squashfs-root` is root-only (0700) and needs `chmod -R a+rX`.
