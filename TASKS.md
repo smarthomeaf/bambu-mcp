@@ -74,4 +74,4 @@ Work top to bottom. Each phase should end with something usable. Ask the owner b
 - [ ] Timelapse download and listing
 - [ ] Print queue across both printers
 - [ ] H2-series payload support (if the owner ever adds one)
-- [ ] Publish (decide license; MIT likely)
+- [x] Publish: MIT, public repo with personal details scrubbed from history
