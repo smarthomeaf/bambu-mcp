@@ -129,8 +129,9 @@ direct:
 slicer:
   enabled: false
   type: bambustudio
-  path: /opt/bambustudio/bin/bambu-studio
-  flattenProfiles: true
+  path: /opt/bambustudio/AppRun   # optional; auto-detected (macOS app, /opt/bambustudio, PATH)
+  # profilesDir / userPresetsDir: optional; auto-detected
+  timeoutSec: 600
 
 workspace:
   dir: /data/workspace          # uploads, temp files, templates; relative paths resolve next to this file
@@ -218,10 +219,15 @@ Printer SD card.
 - `delete` — `confirm: true`; only `/cache/` and `/timelapse/`, one plain file name, no traversal. Phase 4.
 - `download` — pull a file from `/cache/`, `/timelapse/` or `/logs/` into `workspace/downloads/<printer>/<dir>/`. Phase 4.
 
-### 6.8 `slice` (optional module, off unless `slicer.enabled`)
-- `slice` — STL or unsliced 3MF to `.gcode.3mf` via Bambu Studio CLI. Params: `template` or explicit profiles, `printer` (to get model, nozzle, and live AMS filament), `orient`, `arrange`, `copies`, `plate`.
-- `templates` — list / save / inspect templates (a saved 3MF or profile JSON reused for process settings).
-- Clearly label CLI slicing as best-effort: single-color reliable, multi-color should go through the GUI.
+### 6.8 `slice` (optional module, registered only when `slicer.enabled`)
+Built in Phase 6 (`src/slice/`). Bambu Studio CLI with flattened presets (see PROTOCOL: the CLI drops inherited settings, including the start gcode).
+- `slice` — STL (single filament, auto-oriented and arranged) or unsliced 3MF project into `<workspace>/sliced/<name>.gcode.3mf` (then `.v2`, `.v3`…; never overwrites). Input from the workspace or a `readDirs` folder.
+  - STL needs `printer`: model and nozzle (from HA) pick the machine preset; `process` / `template` / the machine's default pick the process; `filament` (preset name) or `tray` (trayIndex) picks the filament. With neither, the active tray, else the first loaded one, with a warning. A tray maps to a preset by Bambu id, else `Generic <type>`, and its color is written into the preset. Bed type: argument, template, what HA reports, then the machine default. `copies` (1–20). `overrides`: process keys only, never `*gcode*` or identity keys, values keep the preset's shape (`20%`, arrays).
+  - 3MF project: sliced with its own settings. Changing printer, filament or settings in a project → GUI. Refused if the project is for another model.
+  - Output is checked: sliced, and for the target printer's model (else not saved). Multi-color output gets a warning. Returns time, grams, filaments, warnings and the `print_job preflight` call to run next. Slicing never sends anything to a printer.
+- `profiles` — machine preset for the printer, its default process, and compatible process presets (`process` filters by substring); `filament` lists matching filament presets.
+- `templates` — list, or show one (`template`). `save_template` — `template` (name), optional `process`, `filament`, `bedType`, `overrides`. Stored as JSON in `workspace.templatesDir`; never overwritten.
+- One slice at a time; `slicer.timeoutSec` (600) kills a stuck run. `printers capabilities` reports whether the binary and presets were found.
 
 ### 6.9 `mesh`
 STL operations (Phase 5, `src/mesh/`). Input from the workspace or a `readDirs` folder. Never overwrites the input: writes `name.v2.stl`, `name.v3.stl`… next to a workspace input, or in `<workspace>/mesh/` for a read-only input. Files are opened with `wx`, so an existing output is never replaced.
@@ -315,7 +321,7 @@ The owner's hardware: printer 1 has one **AMS 2 Pro** (heated, so drying is poss
 - `MCP_TRANSPORT=stdio` (default) or `streamable-http`.
 - HTTP mode: bind address, port, path configurable (`http:` in the YAML; `MCP_HTTP_HOST` / `MCP_HTTP_PORT` / `MCP_HTTP_TOKEN` override). Require a bearer token (`MCP_HTTP_TOKEN`) even on the LAN; the server refuses to start without one. Origin allowlist (`http.allowedOrigins`; requests with no `Origin` header, i.e. non-browser clients, pass on the token alone) and optional Host allowlist (`http.allowedHosts`) against DNS rebinding.
 - HTTP is **stateless** (fresh MCP server per POST; shared state lives in the process). GET/DELETE on the MCP path return 405. Phase 7 notifications may need stateful sessions.
-- Docker: Node slim base, non-root user, `/data` volume for config, workspace, templates. Slicer support as a separate optional image tag (`bambu-mcp:slicer`) because Bambu Studio is heavy. ffmpeg included in the base image for camera.
+- Docker: Node slim base, non-root user, `/data` volume for config, workspace, templates. Slicer support as a separate optional image (`docker build --target slicer -t bambu-mcp:slicer .`) because Bambu Studio is heavy (x86-64 only). ffmpeg included in the base image for camera.
 - Health endpoint `/healthz` in HTTP mode (no secrets, no printer details).
 
 ## 10. Proposed source layout

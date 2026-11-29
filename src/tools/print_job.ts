@@ -24,9 +24,9 @@ export function registerPrintJobTool(server: McpServer, ctx: AppContext): void {
         action: z.enum(["inspect", "objects", "preflight", "start", "upload"]),
         file: z.string(),
         printer: z.string().optional(),
-        plate: z.number().int().min(1).default(1),
+        plate: z.number().int().min(1).max(99).default(1),
         ams: z
-          .union([z.enum(["auto", "none"]), z.array(z.number().int())])
+          .union([z.enum(["auto", "none"]), z.array(z.number().int().min(0).max(254))])
           .default("auto")
           .describe("or trayIndex per filament"),
         calibrate: z.enum(["full", "bed_leveling", "none"]).default("full"),

@@ -54,10 +54,16 @@ export const configSchema = z
       .object({
         enabled: z.boolean().default(false),
         type: z.literal("bambustudio").default("bambustudio"),
+        // Binary; auto-detected on macOS (/Applications) and Linux (/opt/bambustudio, PATH).
         path: nonEmpty.optional(),
-        flattenProfiles: z.boolean().default(true),
+        // Profile folders; auto-detected next to the binary and in the slicer's data dir.
+        profilesDir: nonEmpty.optional(),
+        userPresetsDir: nonEmpty.optional(),
+        // CLI mode drops inherited settings (start gcode!), so this stays on.
+        flattenProfiles: z.literal(true).default(true),
+        timeoutSec: z.number().int().positive().max(3600).default(600),
       })
-      .default({ enabled: false, type: "bambustudio", flattenProfiles: true }),
+      .default({ enabled: false, type: "bambustudio", flattenProfiles: true, timeoutSec: 600 }),
     workspace: z
       .object({
         // Relative paths resolve against the config file's directory.

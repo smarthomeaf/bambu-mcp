@@ -32,6 +32,11 @@ direct:
   idleTimeoutSec: 60
   persistent: false
 
+slicer: # optional CLI slicing (adds the `slice` tool)
+  enabled: false
+  # path: /Applications/BambuStudio.app/Contents/MacOS/BambuStudio  # auto-detected if omitted
+  timeoutSec: 600
+
 workspace: # relative paths resolve next to this file
   dir: ./workspace
   templatesDir: ./templates

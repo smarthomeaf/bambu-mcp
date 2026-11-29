@@ -5,6 +5,7 @@ import type { Logger } from "./log.js";
 import type { PrinterService } from "./printers/service.js";
 import type { PrinterRegistry } from "./registry/registry.js";
 import type { Redactor } from "./safety/redact.js";
+import type { Slicer } from "./slice/slice.js";
 
 /** Long-lived state shared by every MCP session. Built once at startup. */
 export type AppContext = {
@@ -16,4 +17,6 @@ export type AppContext = {
   ha: HaClient | undefined;
   printers: PrinterService;
   limiter: RateLimiter;
+  /** Present only when slicer.enabled. */
+  slicer?: Slicer;
 };

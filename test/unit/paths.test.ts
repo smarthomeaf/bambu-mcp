@@ -46,4 +46,11 @@ describe("resolveInWorkspace", () => {
       PathGuardError,
     );
   });
+
+  it("accepts a root that doesn't exist yet (macOS /var → /private/var)", async () => {
+    const root = path.join(ws, "not-yet", "templates");
+    const got = await resolveInWorkspace(root, "strong.json");
+    expect(path.basename(got)).toBe("strong.json");
+    await expect(resolveInWorkspace(root, "../../x.json")).rejects.toBeInstanceOf(PathGuardError);
+  });
 });

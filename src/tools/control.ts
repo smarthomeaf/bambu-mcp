@@ -20,7 +20,15 @@ export function registerControlTool(server: McpServer, ctx: AppContext): void {
         heater: z.enum(["nozzle", "bed"]).optional(),
         fan: z.enum(["part", "aux", "chamber"]).optional(),
         value: z.number().optional().describe("°C (0=off) or fan %"),
-        objects: z.array(z.number().int()).optional(),
+        objects: z
+          .array(
+            z
+              .number()
+              .int()
+              .min(0)
+              .max(2 ** 31),
+          )
+          .optional(),
         force: z.boolean().default(false).describe("skip state checks, not limits"),
         confirm: z.boolean().default(false),
       },

@@ -84,7 +84,8 @@ export class PrinterService {
     private registry: PrinterRegistry,
     private ha: HaClient | undefined,
     private redactor: Redactor,
-    private slicerEnabled = false,
+    /** false = slicing off; otherwise a probe for the slicer capability. */
+    private slicerCheck: false | (() => Promise<Capability>) = false,
     private direct?: DirectDeps,
   ) {}
 
@@ -181,9 +182,9 @@ export class PrinterService {
       lanControl: { ok: null, detail: "Developer LAN mode unknown" },
       ftps: { ok: null },
       camera: { ok: null },
-      slicer: this.slicerEnabled
-        ? { ok: null, detail: "Slicer support arrives in Phase 6" }
-        : { ok: false, detail: "Slicing is off", fix: "Set slicer.enabled: true (Phase 6)" },
+      slicer: this.slicerCheck
+        ? await this.slicerCheck()
+        : { ok: false, detail: "Slicing is off", fix: "Set slicer.enabled: true" },
     };
     try {
       const { ha, map } = await this.haMap(p);

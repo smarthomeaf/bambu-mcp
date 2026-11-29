@@ -122,12 +122,12 @@ Notes:
 
 ## 3MF structure
 
-Checked 2026-11-28 against an unsliced Bambu Studio 2.8 project from the owner's Downloads; sliced-only parts are **VERIFY** until a real `.gcode.3mf` is checked.
+Checked 2026-11-28 against an unsliced Bambu Studio 2.8 project from the owner's Downloads, and against `.gcode.3mf` files sliced by the Bambu Studio 2.08.02 CLI (Phase 6). A GUI-sliced file is still unchecked; where the GUI may differ it says so.
 
 - Zip archive. Entries we read:
-  - `Metadata/plate_<n>.gcode` — plate gcode (presence = sliced). We only hash it (md5 for `project_file`). **VERIFY** sliced.
+  - `Metadata/plate_<n>.gcode` — plate gcode (presence = sliced), plus `plate_<n>.gcode.md5`. Verified on CLI output. We only hash it (md5 for `project_file`).
   - `Metadata/plate_<n>.json` — verified: `bbox_objects[]` (`id`, `name`; ids match ha-bambulab's `printable_objects` and are what `skip_objects` takes; a `wipe_tower` entry is not an object), `bed_type` (`textured_plate`), `nozzle_diameter`.
-  - `Metadata/slice_info.config` — XML. Unsliced: header only (verified). Sliced: one `<plate>` per plate with `<metadata key=… value=…>` for `index`, `printer_model_id` (`BL-P001` = X1C), `nozzle_diameters`, `prediction` (s), `weight` (g); `<object identify_id name skipped>`; `<filament id tray_info_idx type color used_m used_g>`. **VERIFY** sliced.
+  - `Metadata/slice_info.config` — XML. Unsliced: header only (verified). Sliced: one `<plate>` per plate with `<metadata key=… value=…>` for `index`, `printer_model_id` (`BL-P001` = X1C), `nozzle_diameters`, `prediction` (s), `weight` (g); `<object identify_id name skipped>`; `<filament id tray_info_idx type color used_m used_g>`. Verified on CLI output, except that the CLI leaves `printer_model_id` empty; the parser then falls back to `printer_model` from project_settings. Whether the GUI fills `BL-P001` is **VERIFY**.
   - `Metadata/project_settings.config` — JSON, verified: `printer_model` ("Bambu Lab X1 Carbon"), `nozzle_diameter[]`, `curr_bed_type` ("Textured PEI Plate"), `filament_type[]`, `filament_colour[]`, `filament_ids[]` (all project filaments, 1-based position = filament id).
 - Printer model: `printer_model_id` when sliced, else the `printer_model` name. Unknown model = preflight fail.
 - Upload names are sanitized to ASCII `[A-Za-z0-9._-]`, ending `.gcode.3mf`, ≤ 64 chars ("Fita_Cassete_versão final(3).3mf" → "Fita_Cassete_versao_final_3.gcode.3mf").
@@ -141,6 +141,16 @@ Checked 2026-11-28 against an unsliced Bambu Studio 2.8 project from the owner's
 
 ## Bambu Studio CLI (optional slicing)
 
-- Known upstream issues with profile inheritance in CLI mode (BambuStudio GitHub issues #9636 and #9968). Workaround: flatten inherited profiles into a single resolved JSON before invoking the CLI.
-- Single-color slicing via CLI reported working on X1C. Multi-color: slice in the GUI.
-- Linux build exists for Docker use; heavy. Keep it in a separate image.
+Checked 2026-11-28 with Bambu Studio 02.08.02.61 on macOS (`/Applications/BambuStudio.app/Contents/MacOS/BambuStudio`), slicing real STLs and an unsliced project for an X1C.
+
+- **Inheritance is not applied in CLI mode** (upstream issues #9636, #9968, confirmed). Passing the system preset files as-is loads only the keys written in each file. Measured: machine start gcode 46 chars instead of 20 669 (no homing / levelling / purge sequence), filament density 0, weight 0 g, empty `tray_info_idx`. Flattening fixes all of it. `src/slice/profiles.ts` merges parent < `include` templates < own keys, and `assertComplete()` refuses to slice if the start gcode, layer height or filament density is missing.
+- Presets: `<root>/{machine,process,filament}/*.json`, each with `name`, `inherits`, optional `include[]`, `instantiation: "true"` for user-pickable ones, `compatible_printers[]`. Per-extruder values are arrays of 2 on X1C presets (dual-extruder schema); the CLI is fine with that. Filament `filament_id` (e.g. `GFA00`) equals the AMS `tray_info_idx`, which is how an AMS tray maps to a preset.
+- Where: the GUI keeps an updated copy in `~/Library/Application Support/BambuStudio/system/BBL` (02.08.00.06 here, newer than the app bundle's 02.08.00.05 in `Contents/Resources/profiles/BBL`). User presets: `…/BambuStudio/user/<account id>/{filament,process,machine}/`, tiny files that `inherits` a system preset (`from: "User"`).
+- Useful flags: `--load-settings "machine.json;process.json"`, `--load-filaments "f.json"`, `--slice 0` (all plates), `--orient 1`, `--arrange 1`, `--outputdir`, `--export-3mf <name>` (relative to outputdir), `--debug 2`. Writes `result.json` (`return_code`, `error_string`, per-plate `warning_message`) into the output dir (and into the cwd when nothing is sliced, e.g. `--help`).
+- Config keys are **not** CLI flags in this build (`--curr_bed_type` → "Invalid option"). Overrides go into the flattened JSON instead: `curr_bed_type` in the process file works (output bed `textured_plate`, bed temp 55 °C for PLA), `filament_colour` in the filament file works.
+- `--repetitions` is rejected ("can not set repetitions when slice all", also with `--slice 1`). Passing the STL N times gives N arranged copies.
+- A 3MF project slices with its own embedded (already complete) settings; no flattening needed.
+- Speed: ~0.5–2 s for small parts on an M-series Mac. Startup cost dominates.
+- CLI output passes our own `print_job preflight` (model, nozzle, bed, AMS match by SKU + color).
+- Multi-color: STL slicing is single filament by design. A multi-color 3MF project slices, but we warn and suggest checking it in the GUI.
+- Linux: release assets are x86-64 AppImages (`BambuStudio_ubu22-…AppImage`, `…ubu24…`, ~190 MB). The `slicer` Docker target extracts the ubu22 one to `/opt/bambustudio` (no FUSE). Whether it runs headless without a display is **VERIFY** (CI smoke test: `.github/workflows/slicer-image.yml`).

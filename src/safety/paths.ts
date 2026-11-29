@@ -18,7 +18,9 @@ export async function resolveInWorkspace(workspaceDir: string, userPath: string)
   }
   if (userPath.includes("\0")) throw new PathGuardError("Path contains a NUL byte");
 
-  const root = await realpathOrSelf(path.resolve(workspaceDir));
+  // The root may not exist yet (e.g. templates/ before the first save), so
+  // resolve its deepest existing part the same way as the target.
+  const root = await realpathOfExistingPrefix(path.resolve(workspaceDir));
   const target = path.resolve(root, userPath);
   // An absolute path may name the workspace through a symlink (macOS: /var →
   // /private/var), so the lexical check accepts either spelling of the root…
@@ -44,14 +46,6 @@ function assertInside(root: string, target: string, shown: string): void {
   if (rel === "") return;
   if (rel.startsWith("..") || path.isAbsolute(rel)) {
     throw new PathGuardError(`"${shown}" is outside the workspace`);
-  }
-}
-
-async function realpathOrSelf(p: string): Promise<string> {
-  try {
-    return await realpath(p);
-  } catch {
-    return p;
   }
 }
 

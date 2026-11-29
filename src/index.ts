@@ -12,6 +12,7 @@ import { PrinterRegistry } from "./registry/registry.js";
 import { Redactor, safeErrorMessage } from "./safety/redact.js";
 import { startHttp } from "./transport/http.js";
 import { startStdio } from "./transport/stdio.js";
+import { Slicer } from "./slice/slice.js";
 
 const TRANSPORTS = ["stdio", "streamable-http"] as const;
 type Transport = (typeof TRANSPORTS)[number];
@@ -44,6 +45,7 @@ async function main(): Promise<void> {
     const ha = config.homeAssistant
       ? new HaClient({ ...config.homeAssistant, printers: config.printers, log, redactor })
       : undefined;
+    const slicer = config.slicer.enabled ? new Slicer(config, log) : undefined;
     const ctx: AppContext = {
       config,
       registry,
@@ -51,8 +53,11 @@ async function main(): Promise<void> {
       log,
       version: readVersion(),
       ha,
-      printers: new PrinterService(registry, ha, redactor, config.slicer.enabled, { pool }),
+      printers: new PrinterService(registry, ha, redactor, slicer ? () => slicer.check() : false, {
+        pool,
+      }),
       limiter: new RateLimiter(1000),
+      slicer,
     };
     if (!ha)
       log.warn(

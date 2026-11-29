@@ -17,7 +17,7 @@ export function registerAmsTool(server: McpServer, ctx: AppContext): void {
         action: z.enum(["inventory", "match"]).default("inventory"),
         printer: z.string().default("all").describe("id, name, alias or 'all'"),
         file: z.string().optional().describe("match: the .3mf"),
-        plate: z.number().int().min(1).default(1),
+        plate: z.number().int().min(1).max(99).default(1),
       },
       annotations: { readOnlyHint: true },
     },

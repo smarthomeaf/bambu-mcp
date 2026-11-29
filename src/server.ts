@@ -9,6 +9,7 @@ import { registerFilesTool } from "./tools/files.js";
 import { registerMeshTool } from "./tools/mesh.js";
 import { registerPrintJobTool } from "./tools/print_job.js";
 import { registerPrintersTool } from "./tools/printers.js";
+import { registerSliceTool } from "./tools/slice.js";
 import { registerStatusTool } from "./tools/status.js";
 
 /**
@@ -31,6 +32,7 @@ export function createMcpServer(ctx: AppContext): McpServer {
   registerControlTool(server, ctx);
   registerPrintJobTool(server, ctx);
   registerMeshTool(server, ctx);
+  if (ctx.slicer) registerSliceTool(server, ctx, ctx.slicer);
   registerResources(server, ctx);
   registerPrompts(server, ctx);
   return server;

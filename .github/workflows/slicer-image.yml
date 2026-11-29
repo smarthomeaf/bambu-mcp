@@ -1,0 +1,28 @@
+name: Slicer image
+# The bambu-mcp:slicer image downloads Bambu Studio (~190 MB), so it only
+# builds when slicer-related files change, or on demand.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - Dockerfile
+      - src/slice/**
+      - test/docker/**
+      - .github/workflows/slicer-image.yml
+
+jobs:
+  slicer-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --target slicer -t bambu-mcp:slicer .
+      - name: Image runs as non-root
+        run: test "$(docker run --rm --entrypoint id bambu-mcp:slicer -u)" != "0"
+      - name: Slicer files are visible to the server user
+        run: docker run --rm --entrypoint sh bambu-mcp:slicer -c 'id; ls -la /opt/bambustudio | head -20; test -x /opt/bambustudio/AppRun && echo "AppRun ok"'
+      - name: Slice a cube headless inside the image
+        run: |
+          docker run --rm --entrypoint node -v "$PWD/test/docker:/smoke:ro" bambu-mcp:slicer /smoke/slicer-smoke.mjs
+      - name: Image size
+        run: |
+          docker image inspect bambu-mcp:slicer --format '{{.Size}}' | awk '{printf "image size: %.0f MB\n", $1/1048576}'

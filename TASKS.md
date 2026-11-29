@@ -63,11 +63,11 @@ Work top to bottom. Each phase should end with something usable. Ask the owner b
 - [x] Never overwrite input; versioned outputs
 
 ## Phase 6: CLI slicing (optional module)
-- [ ] Bambu Studio CLI wrapper with profile flattening
-- [ ] Templates: list / save / inspect
-- [ ] Live AMS filament auto-selection for single-color slices
-- [ ] `slicer` Docker image variant
-- [ ] Clearly label multi-color as GUI-only
+- [x] Bambu Studio CLI wrapper with profile flattening (verified on 2.08.02 / macOS: without it the start gcode is lost)
+- [x] Templates: list / save / inspect
+- [x] Live AMS filament auto-selection for single-color slices
+- [x] `slicer` Docker image variant (`--target slicer`; headless run is **VERIFY** in the slicer-image CI job)
+- [x] Clearly label multi-color as GUI-only
 
 ## Phase 7: Nice to have
 - [ ] HA WebSocket subscriptions for "notify when done" / failure alerts

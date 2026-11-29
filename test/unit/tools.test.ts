@@ -12,6 +12,7 @@ import { Logger } from "../../src/log.js";
 import { RateLimiter } from "../../src/control/rate.js";
 import { PrinterService } from "../../src/printers/service.js";
 import { PrinterRegistry } from "../../src/registry/registry.js";
+import { Slicer } from "../../src/slice/slice.js";
 import { createMcpServer } from "../../src/server.js";
 import { fakeWebSocket } from "../fixtures/fake-ha.js";
 import { CONFIG_ENV, CONFIG_YAML } from "../fixtures/ha.js";
@@ -61,6 +62,7 @@ beforeAll(async () => {
     ha,
     printers: new PrinterService(registry, ha, redactor),
     limiter: new RateLimiter(0),
+    slicer: new Slicer(config, log), // registered so the size budget counts it
   };
   const [a, b] = InMemoryTransport.createLinkedPair();
   await createMcpServer(ctx).connect(a);
@@ -167,7 +169,7 @@ describe("tools over MCP (fake Home Assistant)", () => {
   it("tool descriptions stay short (they cost tokens every turn)", async () => {
     const { tools } = await client.listTools();
     const total = tools.reduce((n, t) => n + JSON.stringify(t).length, 0);
-    // Every tool definition is paid for on every turn. SPEC plans ~9 tools;
+    // Every tool definition is paid for on every turn. SPEC plans 9 tools (slice only when enabled);
     // keep the whole set under ~1,750 tokens (7,000 chars).
     expect(total).toBeLessThan(7000);
   });
