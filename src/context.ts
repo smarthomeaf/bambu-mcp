@@ -22,4 +22,9 @@ export type AppContext = {
   slicer?: Slicer;
   /** Present when Home Assistant is configured. */
   events?: EventTracker;
+  /** Set by index.ts: where the config came from, for the web UI's settings page. */
+  configPath?: string;
+  secretsPath?: string;
+  /** Exit so the supervisor restarts us (web UI). */
+  restart?: () => void;
 };

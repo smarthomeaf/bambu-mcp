@@ -18,6 +18,23 @@ export default tseslint.config(
     rules: { "@typescript-eslint/no-non-null-assertion": "off" },
   },
   {
+    // The web UI's browser script (no build step).
+    files: ["ui/**/*.js"],
+    languageOptions: {
+      sourceType: "script",
+      globals: {
+        document: "readonly",
+        window: "readonly",
+        fetch: "readonly",
+        FormData: "readonly",
+        Node: "readonly",
+        setTimeout: "readonly",
+        setInterval: "readonly",
+        clearInterval: "readonly",
+      },
+    },
+  },
+  {
     // Standalone Node scripts run inside Docker images in CI; they print results.
     files: ["test/docker/**/*.mjs"],
     languageOptions: { globals: { console: "readonly", process: "readonly" } },

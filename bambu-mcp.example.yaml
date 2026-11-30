@@ -2,6 +2,10 @@
 # Secrets come from the environment via ${VAR}; never paste them in here.
 # ${VAR:-default} supplies a fallback.
 
+# Optional KEY=value file read before ${VAR} expansion (its values win over the
+# environment). The web UI saves secrets here. Keep it chmod 600.
+# secretsFile: ./secrets.env
+
 homeAssistant:
   url: http://homeassistant.local:8123
   token: ${HA_TOKEN} # long-lived access token
@@ -57,3 +61,10 @@ http:
   token: ${MCP_HTTP_TOKEN:-}
   allowedOrigins: []
   allowedHosts: []
+
+# Web UI at http://<host>:<port>/ui/ (HTTP transport only): printer status,
+# AMS, events, queue, and a settings page. Sign in with the MCP token.
+# Secrets entered there go to secretsFile and are never shown again.
+ui:
+  enabled: false
+  allowRestart: true # "Restart now" exits; pm2 / Docker / systemd must restart it

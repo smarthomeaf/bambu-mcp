@@ -115,6 +115,12 @@ export class PrinterService {
     return normalizeStatus(p, map, (id) => ha.getState(id));
   }
 
+  /** Home Assistant only, never a direct connection (for the web UI). */
+  async haAms(p: PrinterConfig): Promise<AmsInventory> {
+    const { ha, map } = await this.haMap(p);
+    return normalizeAms(p, map, (id) => ha.getState(id));
+  }
+
   async ams(p: PrinterConfig): Promise<AmsInventory> {
     return this.haThenDirect(
       p,

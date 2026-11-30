@@ -9,7 +9,13 @@ import { Redactor } from "./safety/redact.js";
 const LEVELS = { debug: 10, info: 20, warn: 30, error: 40 } as const;
 export type LogLevel = keyof typeof LEVELS;
 
+export type LogEntry = { t: string; level: LogLevel; msg: string } & Record<string, unknown>;
+const KEEP = 200;
+
 export class Logger {
+  /** Last info+ entries, already redacted (for the web UI). */
+  private ring: LogEntry[] = [];
+
   constructor(
     private redactor: Redactor,
     private level: LogLevel = parseLevel(process.env.LOG_LEVEL),
@@ -42,6 +48,15 @@ export class Logger {
       ...(fields ? this.redactor.redactValue(fields) : {}),
     };
     this.write(JSON.stringify(entry));
+    if (LEVELS[level] >= LEVELS.info) {
+      this.ring.push(entry as LogEntry);
+      if (this.ring.length > KEEP) this.ring.shift();
+    }
+  }
+
+  /** Newest last. */
+  recent(limit = 100): LogEntry[] {
+    return this.ring.slice(-limit);
   }
 }
 

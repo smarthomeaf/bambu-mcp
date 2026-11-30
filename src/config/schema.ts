@@ -44,6 +44,9 @@ export const configSchema = z
       })
       .optional(),
     printers: z.array(printerSchema).min(1, "configure at least one printer"),
+    // KEY=value file loaded before `${VAR}` expansion; its values win over the
+    // environment. The web UI stores secrets here. Relative to the config file.
+    secretsFile: nonEmpty.optional(),
     direct: z
       .object({
         idleTimeoutSec: z.number().int().positive().default(60),
@@ -105,6 +108,14 @@ export const configSchema = z
         allowedOrigins: [],
         allowedHosts: [],
       }),
+    // Web UI at /ui on the HTTP transport (status + settings). Same token as MCP.
+    ui: z
+      .object({
+        enabled: z.boolean().default(false),
+        // Restart = exit and let the supervisor (pm2, Docker, systemd) start it again.
+        allowRestart: z.boolean().default(true),
+      })
+      .default({ enabled: false, allowRestart: true }),
   })
   .superRefine((cfg, ctx) => {
     // Every id, name and alias must resolve to exactly one printer (case-insensitive).
