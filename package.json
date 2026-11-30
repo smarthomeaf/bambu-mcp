@@ -9,7 +9,8 @@
     "node": ">=22.12"
   },
   "bin": {
-    "bambu-mcp": "dist/index.js"
+    "bambu-mcp": "dist/index.js",
+    "bambu-mcp-bridge": "dist/bridge.js"
   },
   "scripts": {
     "dev": "tsx watch src/index.ts",

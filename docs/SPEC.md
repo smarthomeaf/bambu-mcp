@@ -327,6 +327,7 @@ The owner's hardware: printer 1 has one **AMS 2 Pro** (heated, so drying is poss
 - HTTP is **stateless** (fresh MCP server per POST; shared state lives in the process). GET/DELETE on the MCP path return 405. Phase 7 chose pull-based events (`status events` / `wait`), so no stateful sessions are needed.
 - Docker: Node slim base, non-root user, `/data` volume for config, workspace, templates. Slicer support as a separate optional image (`docker build --target slicer -t bambu-mcp:slicer .`) because Bambu Studio is heavy (x86-64 only). ffmpeg included in the base image for camera.
 - Health endpoint `/healthz` in HTTP mode (no secrets, no printer details).
+- `bambu-mcp-bridge` (`src/bridge.ts`): stdio ↔ Streamable HTTP for clients that only launch local servers (Claude Desktop). It needs `BAMBU_MCP_URL` and `BAMBU_MCP_TOKEN_FILE` (or `BAMBU_MCP_TOKEN`), and forwards every message as-is. A request that can't reach the server gets a JSON-RPC error naming the host. The token is redacted from its logs.
 
 ## 10. Proposed source layout
 
