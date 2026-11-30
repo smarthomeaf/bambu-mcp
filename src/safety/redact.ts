@@ -55,12 +55,15 @@ export class Redactor {
     if (value instanceof Error) return this.redact(errorText(value));
     if (Array.isArray(value)) return value.map((v) => this.walk(v, seen));
     if (value && typeof value === "object") {
+      // `seen` holds the current path only, so an object that appears twice
+      // (shared, not nested in itself) is printed both times.
       if (seen.has(value)) return "[Circular]";
       seen.add(value);
       const out: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(value)) {
         out[k] = SECRET_KEY.test(k) && v != null && v !== "" ? REDACTED : this.walk(v, seen);
       }
+      seen.delete(value);
       return out;
     }
     return value;

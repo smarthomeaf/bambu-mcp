@@ -38,6 +38,16 @@ describe("Redactor", () => {
     });
   });
 
+  it("prints an object shared by two keys both times (not a loop)", () => {
+    const r = new Redactor();
+    const cap = { ok: null, detail: "no access code" };
+    expect(r.redactValue({ lanReachable: cap, lanAuth: cap, list: [cap, cap] })).toEqual({
+      lanReachable: cap,
+      lanAuth: cap,
+      list: [cap, cap],
+    });
+  });
+
   it("survives circular structures", () => {
     const a: Record<string, unknown> = { n: 1 };
     a.self = a;
