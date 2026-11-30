@@ -38,6 +38,19 @@ Add it to an MCP client (e.g. Claude Desktop) as a stdio server running `node /p
 
 Streamable HTTP for a home server: `MCP_TRANSPORT=streamable-http MCP_HTTP_TOKEN=... node dist/index.js` (bearer token required; `/healthz`).
 
+Clients that only start local servers (Claude Desktop) can use a remote one through the bundled bridge, which forwards stdio to Streamable HTTP and adds the token:
+
+```json
+{
+  "command": "node",
+  "args": ["/path/to/dist/bridge.js"],
+  "env": {
+    "BAMBU_MCP_URL": "http://server:3700/mcp",
+    "BAMBU_MCP_TOKEN_FILE": "~/.config/bambu-mcp/server-http-token"
+  }
+}
+```
+
 Docker:
 
 ```bash
