@@ -38,6 +38,8 @@ Add it to an MCP client (e.g. Claude Desktop) as a stdio server running `node /p
 
 Streamable HTTP for a home server: `MCP_TRANSPORT=streamable-http MCP_HTTP_TOKEN=... node dist/index.js` (bearer token required; `/healthz`).
 
+Set `ui.enabled: true` for a small web UI at `http://<host>:<port>/ui/`. It shows printer status, AMS, events, the queue and workspace files, and has a settings page for printer details, access codes, the HA connection, slicing and safety limits. Sign in with the same token. Secrets are write-only: they go to `secretsFile`, never into the YAML, and are never shown again. It has no print or motion controls.
+
 Clients that only start local servers (Claude Desktop) can use a remote one through the bundled bridge, which forwards stdio to Streamable HTTP and adds the token:
 
 ```json

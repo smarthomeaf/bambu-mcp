@@ -59,6 +59,8 @@ async function main(): Promise<void> {
       }),
       limiter: new RateLimiter(1000),
       slicer,
+      configPath: loaded.path,
+      secretsPath: loaded.secretsPath,
     };
     if (ha) {
       // HA-only reads: the tracker must never open a direct printer connection.
@@ -91,6 +93,8 @@ async function main(): Promise<void> {
       log.info(`received ${signal}, shutting down`);
       void stop().finally(() => process.exit(0));
     };
+    // Web UI restart: exit cleanly and let pm2 / Docker / systemd start us again.
+    ctx.restart = () => shutdown("restart request from the web UI");
     process.on("SIGINT", () => shutdown("SIGINT"));
     process.on("SIGTERM", () => shutdown("SIGTERM"));
   } catch (err) {

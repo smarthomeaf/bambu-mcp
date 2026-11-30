@@ -5,6 +5,7 @@ import { parse as parseYaml, YAMLParseError } from "yaml";
 import type { z } from "zod";
 import { Redactor } from "../safety/redact.js";
 import { expandEnv } from "./env.js";
+import { parseEnvFile } from "./secrets.js";
 import { configSchema, type Config } from "./schema.js";
 
 export const DEFAULT_CONFIG_PATH = "./bambu-mcp.yaml";
@@ -14,7 +15,13 @@ export class ConfigError extends Error {
   override name = "ConfigError";
 }
 
-export type LoadedConfig = { config: Config; path: string; redactor: Redactor };
+export type LoadedConfig = {
+  config: Config;
+  path: string;
+  redactor: Redactor;
+  /** Absolute path of `secretsFile`, when configured. */
+  secretsPath?: string;
+};
 
 export async function loadConfig(
   env: NodeJS.ProcessEnv = process.env,
@@ -34,13 +41,39 @@ export async function loadConfig(
     }
     throw new ConfigError(`Can't read config file ${abs}: ${code ?? "unknown error"}`);
   }
-  const loaded = parseConfig(text, env);
   const base = path.dirname(abs);
+  const secretsPath = secretsPathFor(text, base);
+  if (secretsPath) env = { ...env, ...(await readSecretsFile(secretsPath)) };
+  const loaded = parseConfig(text, env);
   const ws = loaded.config.workspace;
   ws.dir = path.resolve(base, ws.dir);
   ws.templatesDir = path.resolve(base, ws.templatesDir);
   ws.readDirs = ws.readDirs.map((d) => path.resolve(base, d.replace(/^~(?=\/|$)/, homedir())));
-  return { ...loaded, path: abs };
+  return { ...loaded, path: abs, secretsPath };
+}
+
+/** `secretsFile` from the raw YAML (before expansion), resolved next to the config. */
+export function secretsPathFor(text: string, base: string): string | undefined {
+  let raw: unknown;
+  try {
+    raw = parseYaml(text);
+  } catch {
+    return undefined; // parseConfig reports the YAML error
+  }
+  const f = (raw as { secretsFile?: unknown } | null)?.secretsFile;
+  if (typeof f !== "string" || !f.trim() || f.includes("${")) return undefined;
+  return path.resolve(base, f.trim().replace(/^~(?=\/|$)/, homedir()));
+}
+
+/** A missing secrets file is empty (the UI creates it on first save). */
+export async function readSecretsFile(file: string): Promise<Record<string, string>> {
+  try {
+    return parseEnvFile(await readFile(file, "utf8"));
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return {};
+    throw new ConfigError(`Can't read secrets file ${file}: ${code ?? "unknown error"}`);
+  }
 }
 
 export function parseConfig(text: string, env: NodeJS.ProcessEnv): Omit<LoadedConfig, "path"> {

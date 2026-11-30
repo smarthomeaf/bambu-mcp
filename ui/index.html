@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>bambu-mcp</title>
+    <link rel="stylesheet" href="app.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <h1>bambu-mcp</h1>
+      <nav id="tabs" hidden>
+        <button type="button" data-tab="status" aria-current="page">Status</button>
+        <button type="button" data-tab="settings">Settings</button>
+      </nav>
+      <span class="spacer"></span>
+      <span id="meta" class="muted"></span>
+      <button type="button" id="logout" class="link" hidden>Sign out</button>
+    </header>
+
+    <div id="banner" class="banner" hidden></div>
+
+    <main>
+      <section id="login" hidden>
+        <form id="login-form" class="card narrow">
+          <h2>Sign in</h2>
+          <p class="muted">Use the server's MCP token (<code>MCP_HTTP_TOKEN</code>).</p>
+          <label
+            >Token <input type="password" name="token" autocomplete="current-password" required
+          /></label>
+          <button type="submit" class="primary">Sign in</button>
+          <p id="login-error" class="error" role="alert"></p>
+        </form>
+      </section>
+
+      <section id="status" hidden>
+        <div id="printers" class="grid"></div>
+        <div class="grid two">
+          <div class="card">
+            <h2>Recent events</h2>
+            <ul id="events" class="list"></ul>
+          </div>
+          <div class="card">
+            <h2>Queue</h2>
+            <ul id="queue" class="list"></ul>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Workspace files</h2>
+          <table id="workspace"></table>
+        </div>
+        <details class="card">
+          <summary><h2>Server log</h2></summary>
+          <pre id="log"></pre>
+        </details>
+      </section>
+
+      <section id="settings" hidden>
+        <form id="settings-form"></form>
+      </section>
+    </main>
+  </body>
+</html>

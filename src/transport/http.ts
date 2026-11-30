@@ -5,13 +5,14 @@ import express, { type NextFunction, type Request, type Response } from "express
 import type { AppContext } from "../context.js";
 import { createMcpServer } from "../server.js";
 import { safeErrorMessage } from "../safety/redact.js";
+import { mountUi, type UiOptions } from "../ui/routes.js";
 
 /**
  * Streamable HTTP, stateless: a fresh McpServer + transport per POST.
  * Shared state lives in AppContext, so nothing is lost between requests.
  * (Phase 7 "notify when done" may need stateful sessions; revisit then.)
  */
-export function buildHttpApp(ctx: AppContext): express.Express {
+export function buildHttpApp(ctx: AppContext, uiOptions?: UiOptions): express.Express {
   const { http } = ctx.config;
   if (!http.token) {
     // Checked again here so the app can never be built without auth.
@@ -26,6 +27,8 @@ export function buildHttpApp(ctx: AppContext): express.Express {
   app.get("/healthz", (_req, res) => {
     res.json({ status: "ok", version: ctx.version });
   });
+
+  if (ctx.config.ui.enabled) mountUi(app, ctx, uiOptions);
 
   const guard = (req: Request, res: Response, next: NextFunction) => {
     if (http.allowedHosts.length) {
@@ -84,6 +87,7 @@ export async function startHttp(ctx: AppContext): Promise<() => Promise<void>> {
   ctx.log.info(`bambu-mcp ready on http://${shown}${path}`, {
     printers: ctx.registry.printers.length,
   });
+  if (ctx.config.ui.enabled) ctx.log.info(`web UI on http://${shown}/ui/`);
   if (
     host !== "127.0.0.1" &&
     host !== "localhost" &&

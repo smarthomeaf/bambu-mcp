@@ -327,6 +327,15 @@ The owner's hardware: printer 1 has one **AMS 2 Pro** (heated, so drying is poss
 - HTTP is **stateless** (fresh MCP server per POST; shared state lives in the process). GET/DELETE on the MCP path return 405. Phase 7 chose pull-based events (`status events` / `wait`), so no stateful sessions are needed.
 - Docker: Node slim base, non-root user, `/data` volume for config, workspace, templates. Slicer support as a separate optional image (`docker build --target slicer -t bambu-mcp:slicer .`) because Bambu Studio is heavy (x86-64 only). ffmpeg included in the base image for camera.
 - Health endpoint `/healthz` in HTTP mode (no secrets, no printer details).
+- Web UI (`src/ui/`, `ui/`), HTTP mode only, off unless `ui.enabled`. Served at `/ui/` by the same process.
+  - **Auth:** sign in with the MCP bearer token. The browser gets an HttpOnly, `SameSite=Strict` cookie (`Path=/ui`, 7 days) holding an expiry signed with a key derived from the token, so it survives restarts and dies when the token changes. The cookie never works on the MCP path. Sign-in failures are capped at 10 a minute.
+  - **Requests:** writes need the `x-bambu-ui: 1` header and a same-origin `Origin`; `http.allowedHosts` applies to every UI request. Strict CSP, no inline script or style, and all data is rendered with `textContent`.
+  - **Status page:** printer state, job, temperatures, HMS errors and AMS trays from Home Assistant only (a polling page never opens a direct printer connection). It also shows the event log, the queue, workspace files and the last 100 info+ server log lines (already redacted). The capabilities probe runs only when the user clicks.
+  - **Settings page:** a fixed set of fields. Per printer: name, aliases, model, host, control, bed type, nozzle diameter, and the access code and serial (write-only). Also the HA URL and token (write-only), `slicer.enabled` and `slicer.timeoutSec`, the safety temperature limits, and `workspace.maxFileMB`. `http:` and paths are not editable, so the UI can't lock itself out.
+  - **Secrets:** never written to the YAML and never sent back; the page shows only "set (secrets file / environment / yaml)" or "not set". On save, a secret goes to `secretsFile` under the variable the YAML already references (`${X1C_2_CODE:-}` → `X1C_2_CODE`). A literal or missing field is replaced with a new `${BAMBU_<ID>_ACCESS_CODE:-}` reference.
+  - **Saving:** the YAML is edited with the `yaml` Document API, so comments stay. Each save is validated with the startup schema against the env the next start will see, before anything is written. Writes are atomic, the previous file is kept as `.bak`, and the secrets file is chmod 600. Changes apply on restart. "Restart now" (`ui.allowRestart`) exits cleanly and relies on the supervisor (pm2, a Docker restart policy, systemd).
+  - **No physical actions:** nothing in the UI prints, heats, moves or deletes.
+- `secretsFile` (top-level, optional): `KEY=value` lines (sh-sourceable; values limited to characters that need no quoting), read before `${VAR}` expansion; its values win over the environment. A missing file counts as empty.
 - `bambu-mcp-bridge` (`src/bridge.ts`): stdio ↔ Streamable HTTP for clients that only launch local servers (Claude Desktop). It needs `BAMBU_MCP_URL` and `BAMBU_MCP_TOKEN_FILE` (or `BAMBU_MCP_TOKEN`), and forwards every message as-is. A request that can't reach the server gets a JSON-RPC error naming the host. The token is redacted from its logs.
 
 ## 10. Proposed source layout
@@ -352,6 +361,7 @@ src/
   slice/                   # optional bambu studio cli wrapper, profile flattener, templates
   mesh/                    # stl io + manifold ops
   tools/                   # one file per MCP tool, thin; call into modules above
+  ui/                      # web UI routes (auth, status/settings API); static files in /ui
   safety/                  # preflight, confirm gating, redaction, path guard
 test/
   fixtures/                # sample 3mf metadata, mqtt push payloads, HA states
